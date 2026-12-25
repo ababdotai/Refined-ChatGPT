@@ -11,6 +11,9 @@
   // 文案随脚本一同加载，扩展和无网络的离线样例共用，无需请求语言包。
   const messages = {
     outline: ['对话目录', 'Chat outline'],
+    library: ['摘记库', 'Excerpt library'],
+    openLibrary: ['打开摘记库', 'Open library'],
+    libraryUnavailable: ['无法打开摘记库，请刷新页面或点击 Chrome 工具栏上的扩展图标', 'Could not open the library. Refresh the page or click the extension in Chrome’s toolbar.'],
     sideOutline: ['侧聊目录', 'Side chat outline'],
     answerOutline: ['回答目录', 'Answer outline'],
     waitingForHeadings: ['正在生成，标题会在这里出现', 'Headings will appear as the answer takes shape.'],

@@ -176,3 +176,25 @@ button[data-refined-chatgpt-figure=overlay]:is([data-figure-kind=table],[data-fi
   font-weight: 600;
   color: light-dark(#a43716,#ffb496);
 }
+
+button[data-refined-chatgpt-library] {
+  position:relative; display:flex; align-items:center; gap:var(--spacing-nav-row-content,6px);
+  padding-inline:var(--padding-row-cell-x,8px); width:100%; flex:none; pointer-events:auto;
+  height:var(--nav-item-height,var(--height-token-row,36px)); cursor:pointer;
+}
+button[data-refined-chatgpt-library="true"] {
+  margin-inline:auto; justify-content:center; border-radius:50%;
+  max-width:var(--nav-item-height,var(--height-token-row,36px));
+}
+button[data-refined-chatgpt-library]:not(.sidebar-item) {
+  font:inherit; color:inherit; background:none; border:0;
+}
+button[data-refined-chatgpt-library]:not(.sidebar-item):hover { background:#8882 }
+button[data-refined-chatgpt-library] > svg {
+  width:var(--icon-leading-size,20px); height:var(--icon-leading-size,20px); flex:none;
+  fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round;
+}
+[data-refined-library-error] {
+  margin:auto auto 24px; max-width:min(420px,90vw); padding:10px 16px; border:0;
+  color:white; background:#252525; border-radius:16px; font-size:14px;
+}

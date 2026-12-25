@@ -339,7 +339,8 @@
       let contentChanged = false;
       if (records.some(record => {
         const target = record.target.nodeType === Node.TEXT_NODE ? record.target.parentElement : record.target;
-        if (!target) return false;
+        // characterData 也会收到注释变化，跳过该条，继续处理同批正文更新。
+        if (target?.nodeType !== Node.ELEMENT_NODE) return false;
         if (target.closest('['+marker+']')) return false;
         if (record.type === 'attributes') return target.matches(candidates) || target.closest(chart) || target.querySelector(candidates);
         const changed = [...record.addedNodes,...record.removedNodes];

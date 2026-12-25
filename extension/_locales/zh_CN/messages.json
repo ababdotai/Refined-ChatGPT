@@ -1,8 +1,9 @@
 {
+  "openLibrary": {"message": "打开摘记库 · Refined ChatGPT"},
   "extensionName": {
     "message": "Refined ChatGPT"
   },
   "extensionDescription": {
-    "message": "在 ChatGPT 里搜索提问、跳回原文，用彩色划线整理摘记。把回答复制到飞书文档或 Markdown，保留表格、代码和可用的 TeX、Mermaid 源码。全部在本地处理。"
+    "message": "在 ChatGPT 里搜索提问、跳回原文，用本地摘记库跨对话查找和导出摘记。把回答复制到飞书文档或 Markdown，保留表格、代码和可用的 TeX、Mermaid 源码。"
   }
 }

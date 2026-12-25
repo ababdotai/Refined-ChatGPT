@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Refined ChatGPT</title>
+  <link rel="icon" href="icons/icon-48.png">
+  <link rel="stylesheet" href="excerpts.css">
+  <link rel="stylesheet" href="library.css">
+  <script defer src="context.js"></script>
+  <script defer src="i18n.js"></script>
+  <script defer src="excerpt-style.js"></script>
+  <script defer src="library-data.js"></script>
+  <script defer src="library-export.js"></script>
+  <script defer src="library-view.js"></script>
+  <script defer src="library.js"></script>
+</head>
+<body>
+  <aside id="sidebar">
+    <div class="brand">
+      <img src="icons/icon-128.png" alt=""> Refined ChatGPT
+      <button class="icon mobile" id="hideFilters" data-icon="close" data-label="close"></button>
+    </div>
+    <div class="filters">
+      <nav id="kinds" data-label="types"></nav>
+      <section id="ink">
+        <h2 data-text="color"></h2>
+        <div id="colors"></div>
+      </section>
+      <section id="conversations">
+        <div class="section-bar">
+          <h2 data-text="sources"></h2>
+          <button id="findChat" class="icon" data-icon="search" data-label="findChat" aria-controls="chatQuery" aria-expanded="false"></button>
+        </div>
+        <input type="search" id="chatQuery" hidden autocomplete="off" spellcheck="false" data-label="findChat">
+        <nav id="chats" data-label="sources"></nav>
+      </section>
+    </div>
+    <div class="local" data-icon="shield"><span data-text="local"></span></div>
+  </aside>
+  <div id="shade" hidden></div>
+  <main>
+    <div class="workspace">
+      <header>
+        <button class="icon mobile" id="showFilters" data-icon="sidebar" data-label="filters" aria-controls="sidebar" aria-expanded="false"></button>
+        <div class="heading">
+          <h1 data-text="library"></h1>
+          <div id="summary" role="status"></div>
+        </div>
+        <button id="select" class="action" data-icon="select" aria-pressed="false" disabled><span data-text="select"></span></button>
+        <button id="export" class="action primary" data-icon="export" aria-haspopup="dialog" disabled><span data-text="export"></span></button>
+      </header>
+      <div class="tools">
+        <label class="search" data-icon="search">
+          <input id="query" type="search" data-label="search" autocomplete="off" spellcheck="false">
+          <kbd></kbd>
+        </label>
+        <label class="sort" data-icon="sort">
+          <select id="order" data-label="sort">
+            <option value="latest" data-text="latest"></option>
+            <option value="oldest" data-text="oldest"></option>
+            <option value="chat" data-text="byChat"></option>
+          </select>
+        </label>
+        <div class="modes" role="group" data-label="modes">
+          <button class="icon" data-mode="grid" data-icon="grid" data-label="grid" aria-pressed="true"></button>
+          <button class="icon" data-mode="list" data-icon="list" data-label="list" aria-pressed="false"></button>
+        </div>
+      </div>
+      <div id="applied" hidden></div>
+      <div id="selection" hidden>
+        <label><input type="checkbox" id="all"><span data-text="selectAll"></span></label>
+        <span id="picked" role="status"></span>
+        <button class="link" id="review" data-text="review"></button>
+        <button class="link" id="clearPicked" data-text="clearPicked"></button>
+      </div>
+      <div id="warning" role="alert" hidden>
+        <span></span>
+        <button class="link" id="retry" data-text="retryExcerpt" hidden></button>
+      </div>
+      <div id="feed"></div>
+      <div id="empty" hidden>
+        <span id="emptyIcon"></span>
+        <h2></h2>
+        <p></p>
+        <button class="action" id="reset" data-text="reset" hidden></button>
+        <a class="action primary" href="https://chatgpt.com/" target="_blank" rel="noreferrer" data-icon="open" hidden><span data-text="go"></span></a>
+      </div>
+      <button class="action" id="more" hidden></button>
+    </div>
+  </main>
+  <dialog id="reader" aria-labelledby="noteTitle">
+    <div class="dialog-bar">
+      <h2 id="noteTitle"></h2>
+      <span id="index"></span>
+      <button class="icon" id="prev" data-icon="prev" data-label="prev"></button>
+      <button class="icon" id="next" data-icon="next" data-label="next"></button>
+      <button class="icon dismiss" data-icon="close" data-label="close" autofocus></button>
+    </div>
+    <div class="reading" tabindex="0">
+      <div id="metadata"></div>
+      <div id="full"></div>
+      <div id="context"></div>
+    </div>
+    <div class="dialog-actions">
+      <button class="action" id="copy" data-icon="copy"><span data-text="copy"></span></button>
+      <button class="action" id="copyMd" data-text="copyMd"></button>
+      <button class="action primary" id="original" data-icon="open"><span></span></button>
+    </div>
+  </dialog>
+  <dialog id="formats" aria-labelledby="exportTitle">
+    <div class="dialog-bar">
+      <h2 id="exportTitle" data-text="exportTitle"></h2>
+      <button class="icon dismiss" data-icon="close" data-label="close"></button>
+    </div>
+    <form id="download">
+      <p id="scope"></p>
+      <div class="export-options">
+        <div id="choices"></div>
+      </div>
+      <label class="include"><input type="checkbox" id="links" checked><span data-text="links"></span></label>
+      <div class="dialog-actions">
+        <button class="action dismiss" type="button" data-text="cancel"></button>
+        <button class="action" type="button" id="copyExport" data-icon="copy"><span></span></button>
+        <button class="action primary" type="submit" data-icon="export"><span></span></button>
+      </div>
+    </form>
+  </dialog>
+  <div id="toast" popover="manual" role="status"></div>
+  <div id="print" hidden></div>
+</body>
+</html>

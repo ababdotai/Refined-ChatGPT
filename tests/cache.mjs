@@ -357,6 +357,7 @@ export async function checkCache(send, evaluate) {
   const saved = await run("state()['excerpts:v1:topic-a']");
   assert.equal(saved.length,1);
   assert.equal(saved[0].text,'Latency');
+  assert.ok(Number.isSafeInteger(saved[0].createdAt));
   assert.doesNotMatch(JSON.stringify(saved),/before|after|ASSISTANT_SECRET/);
   assert.equal(await run('asks'),0);
   await run("ask.id='native-ask'");
@@ -1011,6 +1012,7 @@ export async function checkCache(send, evaluate) {
   await settle();
   const [record] = await storageRows();
   assert.deepEqual([record.kind,record.chapter.id,record.offset],['diagram','A-6',1]);
+  assert.ok(Number.isSafeInteger(record.createdAt));
   assert.match(record.preview,/^data:image\/webp;base64,/);
   assert.equal(await run('optionsClicks'),1);
   assert.deepEqual(await run('states()'),['false','true']);

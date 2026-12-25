@@ -10,6 +10,7 @@ import {checkOutline} from './outline.mjs';
 import {checkAnswerOutline} from './answer-outline.mjs';
 import {checkSplit} from './split.mjs';
 import {checkCache} from './cache.mjs';
+import {checkLibrary} from './library.mjs';
 
 const manifest = JSON.parse(readFileSync(new URL('../extension/manifest.json', import.meta.url)));
 assert.equal(manifest.manifest_version, 3);
@@ -25,12 +26,16 @@ assert.ok(manifest.content_scripts[0].js.includes('excerpts.js'));
 assert.deepEqual(manifest.web_accessible_resources,[{
   resources:[manifest.icons['48']], matches:manifest.content_scripts[0].matches
 }]);
-assert.ok(!manifest.host_permissions && !manifest.background);
+assert.ok(!manifest.host_permissions && !manifest.externally_connectable);
+assert.deepEqual(manifest.background,{service_worker:'library-worker.js'});
+assert.deepEqual(manifest.options_ui,{page:'library.html',open_in_tab:true});
+assert.ok(manifest.content_scripts[0].js.includes('library-entry.js'));
 assert.equal(manifest.content_scripts[0].all_frames, false);
 assert.equal(manifest.content_scripts[0].run_at, 'document_idle');
 assert.ok(['en','zh_CN'].includes(manifest.default_locale));
 for (const locale of ['en','zh_CN','zh_TW']) {
   const messages = JSON.parse(readFileSync(new URL('../extension/_locales/' + locale + '/messages.json', import.meta.url)));
+  assert.ok(messages[manifest.action.default_title.match(/^__MSG_(\w+)__$/)[1]].message);
   for (const [field, limit] of [['name',75], ['description',132]]) {
     const key = manifest[field].match(/^__MSG_(\w+)__$/)?.[1];
     const value = messages[key]?.message;
@@ -328,8 +333,9 @@ try {
   await checkSplit(send, evaluate, simulateLanguage, manifest);
   await checkOutline(send, evaluate, simulateLanguage);
   await checkCache(send, evaluate);
+  await checkLibrary(send,evaluate,dir);
   assert.deepEqual(unexpected, []);
-  console.log(`全部通过，共 ${results.length} 项页面测试，另含清单检查、点击流程、新版结构隔离环境、回答目录、分栏对话、对话目录、本地缓存与摘记回归。`);
+  console.log(`全部通过，共 ${results.length} 项页面测试，另含清单检查、点击流程、新版结构隔离环境、回答目录、分栏对话、对话目录、本地缓存、摘记库和导出回归。`);
 } finally {
   if (browser.pid && browser.exitCode === null) {
     const closed = once(browser, 'exit');

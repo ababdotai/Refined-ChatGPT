@@ -34,7 +34,12 @@ export async function checkSplit(send,evaluate,language,manifest) {
     Object.defineProperty(navigator,'clipboard',{value:Object.freeze({async writeText(text){copied.push(text)}})});
     // 使用本地扩展图标，话题键仅用于测试存储。
     globalThis.chrome ??= {};
-    Object.defineProperty(chrome,'runtime',{value:{id:'test',getURL:path=>new URL('../extension/'+path,location.href).href}});
+    const messagesToWorker=[],receivers=new Set();
+    Object.defineProperty(chrome,'runtime',{value:{
+      id:'test',getURL:path=>new URL('../extension/'+path,location.href).href,
+      async sendMessage(message){messagesToWorker.push(message);return true},
+      onMessage:{addListener(fn){receivers.add(fn)},removeListener(fn){receivers.delete(fn)}}
+    }});
     Object.defineProperty(chrome,'storage',{value:{
       local:{async get(k){return {[k]:store[k]}},async set(data){
         Object.assign(store,data);
@@ -310,6 +315,24 @@ export async function checkSplit(send,evaluate,language,manifest) {
   assert.deepEqual(await sideTitles(),await evaluate('[...assistant.querySelectorAll("h2,h3,h4")].map(el=>el.textContent)'));
   assert.ok(await sideOutline.read('$("nav").hidden && rect($(".open")).left>rect(side).left'));
   await aligned(false);
+  // 同一批更新先改写注释，再插入表格。两栏都应立即挂载摘记按钮。
+  await run(`
+    const streamedBlocks=[last,assistant].map(reply=>{
+      const block=document.createElement('div');
+      block.append(document.createComment('pending'));
+      reply.append(block);
+      return block;
+    });
+  `);
+  await run(`
+    for (const block of streamedBlocks) {
+      block.firstChild.data='ready';
+      block.insertAdjacentHTML('beforeend','<table><tr><td>完成</td></tr></table>');
+    }
+  `);
+  assert.deepEqual(await evaluate('streamedBlocks.map(block=>block.querySelectorAll("[data-figure-kind=table]").length)'),[1,1]);
+  await run('streamedBlocks.forEach(block=>block.remove())');
+  console.log('PASS 主栏与侧聊的注释变化不打断同批表格的摘记按钮挂载');
   await run(`
     pane.append(actions);
     const originalButtons=()=>nativeButtons.map(button=>[button.outerHTML,rect(button).toJSON()]);
@@ -383,11 +406,15 @@ export async function checkSplit(send,evaluate,language,manifest) {
   }
   assert.deepEqual(await markPanes(),['main','side']);
   assert.ok(await evaluate('store["excerpts:v1:split-test"][0].text===thread.querySelector("p").textContent && store["excerpts:v1:side:"+sideId][0].text===assistant.querySelector("p").textContent'));
+  assert.equal(await evaluate('store["excerpts:v1:side:"+sideId][0].parentId'),'split-test');
   assert.equal(await dock.read('$(".excerpts span").textContent'),'1');
   await dock.move('.excerpts');
   assert.ok(await dock.read('$(".quote").textContent===assistant.querySelector("p").textContent && $(".chapter-title").title==="侧边提问"'));
   await shot('side-excerpts');
   await dock.click('.excerpts');
+  assert.equal(await dock.read('$(".library").textContent'),'打开摘记库');
+  await dock.click('.library');
+  assert.deepEqual(await evaluate('messagesToWorker'),[{type:'open-library'}]);
   await run('side.scrollTop=side.scrollHeight');
   await dock.click('.quote');
   assert.ok(await evaluate('side.scrollTop<100 && thread.scrollTop===0'));

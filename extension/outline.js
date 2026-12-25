@@ -5,6 +5,7 @@
   const cacheAPI = globalThis.RefinedChatGPTOutlineCache;
   const {t} = i18n;
   const ink = globalThis.RefinedChatGPTExcerptStyle;
+  const library = globalThis.RefinedChatGPTLibrary;
   const messages = globalThis.RefinedChatGPTMessages;
   const {prompt,viewport,sideChat,rightPane} = messages;
   const {threadNodes,inThread,scrollParent} = sideRoot ? messages.sideThread(sideRoot) : messages;
@@ -255,6 +256,8 @@
     :is(.views,.jump-options) button{flex:1;min-width:0;min-height:28px;color:var(--muted);font-size:12px;font-weight:500}
     :is(.views,.jump-options) button[aria-pressed=true]{color:var(--ink);background:var(--bg);box-shadow:0 1px 4px #0001}
     .excerpts-list{padding:0 10px 12px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+    .library{border-top:1px solid var(--line);border-radius:0 0 23px 23px;font-size:13px;
+      font-weight:550;padding:11px 8px;flex:none}
     .chapter+.chapter{border-top:1px solid var(--line);padding-top:7px;margin-top:6px}
     .chapter-title{width:100%;border-radius:12px;text-align:start;justify-content:start;align-items:start;
       padding:6px;gap:8px;font-weight:600;line-height:1.55}
@@ -347,14 +350,8 @@
   `;
 
   const paths = {
-    table:'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM3 9h18M3 14h18M10 9v11',
-    code:'m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16',
-    formula:'M17 4H6l7 8-7 8h12',
-    file:'M5 3h9l5 5v13H5ZM14 3v6h5M9 13h6M9 17h4',
-    audio:'M4 10v4m4-8v12m4-15v18m4-14v10m4-8v6',
-    video:'M4 5h16v14H4ZM10 9l5 3-5 3Z',
-    chart:'M4 4v16h16M8 15v-4m5 4V6m5 9V9',
-    image:'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm-2 13 6-6 4 4 3-3 5 5M15 8h1',
+    library:'M4 5v14m4-14v14m4-14v14m3-13 5 12',
+    ...ink.blockIcons,
     excerpts:'M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4zM9 8h6M9 11h4',
     remove:'M4 6h16M9 6V3h6v3M6 6l1 14h10l1-14M10 10v6m4-6v6',
     confirm:'m5 12 4 4L19 6',
@@ -486,6 +483,13 @@
   const first = button(footer, 'first', () => jump(0));
   const scan = button(footer, 'scan', () => scanning ? stopScan(true) : scanChat());
   const latest = button(footer, 'latest', () => jump(items.length - 1, true));
+  const libraryButton = button(panel,'library',async () => {
+    if (await library.open()) return;
+    note.textContent = t('libraryUnavailable');
+    note.hidden = false;
+  },'library');
+  libraryButton.hidden = true;
+  const libraryCaption = element('span',libraryButton);
   let items = [], mounted = [], current = -1, pinned = false, frame = 0, page = location.pathname;
   let cache, cacheKey;
   let entries = [], viewingExcerpts = false;
@@ -745,6 +749,26 @@
   // 只看指向当前聊天的侧栏条目。侧栏折叠或标题尚未挂载时使用标签页标题。
   const titleChanges = new MutationObserver(updateTitle);
   let titleLink;
+  function sourceInfo() {
+    if (sideRoot) return {parentId:location.pathname.match(/\/c\/([\w-]+)\/?$/)?.[1]};
+    // 停用目录缓存的对话不额外保存标题。不要记录页面地址、查询参数或整条提问。
+    if (cache?.disabled || cache?.failed || cache?.loading) return {};
+    const chatTitle = chatInfo().text.slice(0,100).replace(/[\uD800-\uDBFF]$/, '');
+    return chatTitle ? {chatTitle} : {};
+  }
+  function chatInfo() {
+    const path = location.pathname.replace(/\/$/, '');
+    const chat = path.match(/\/c\/[^/]+$/)?.[0];
+    let link;
+    for (const href of new Set([path,chat])) {
+      if (!href) continue;
+      link = document.querySelector(`:is(nav,aside) a[href="${CSS.escape(href)}"]`);
+      if (link) break;
+    }
+    const label = link?.querySelector('[data-testid="conversation-title"],.truncate,[dir="auto"]') || link;
+    const tab = document.title.trim().replace(/^ChatGPT\s+[-–—|]\s+|\s+[-–—|]\s+ChatGPT$/gi, '').trim();
+    return {link,text:label?.textContent?.trim() || (tab === 'ChatGPT' ? '' : tab)};
+  }
   function updateTitle() {
     titleChanges.disconnect();
     titleLink = null;
@@ -758,16 +782,9 @@
       panel.setAttribute('aria-label',title.title);
       return;
     }
-    const path = location.pathname.replace(/\/$/, '');
-    const chat = path.match(/\/c\/[^/]+$/)?.[0];
-    for (const href of new Set([path, chat])) {
-      if (!href) continue;
-      titleLink = document.querySelector(`:is(nav,aside) a[href="${CSS.escape(href)}"]`);
-      if (titleLink) break;
-    }
-    const label = titleLink?.querySelector('[data-testid="conversation-title"],.truncate,[dir="auto"]') || titleLink;
-    const tab = document.title.trim().replace(/^ChatGPT\s+[-–—|]\s+|\s+[-–—|]\s+ChatGPT$/gi, '').trim();
-    const text = label?.textContent?.trim() || (tab !== 'ChatGPT' && tab) || t('outline');
+    const info = chatInfo();
+    titleLink = info.link;
+    const text = info.text || t('outline');
     title.textContent = title.title = text;
     panel.setAttribute('aria-label', text);
     const options = {subtree:true,childList:true,characterData:true};
@@ -809,6 +826,8 @@
     describe(clear, 'clearSearch');
     empty.textContent = t(viewingExcerpts ? 'noExcerpts' : 'noPrompts');
     describe(saved,'excerpts');
+    describe(libraryButton,'openLibrary');
+    libraryCaption.textContent = libraryButton.title;
     promptView.textContent = t('prompts');
     excerptView.textContent = t('excerpts');
     promptView.setAttribute('aria-pressed',String(!viewingExcerpts));
@@ -845,6 +864,7 @@
     open.setAttribute('aria-expanded',String(!panel.hidden && !excerpts));
     saved.setAttribute('aria-expanded',String(!panel.hidden && excerpts));
     footer.hidden = excerpts;
+    libraryButton.hidden = !excerpts || !library;
     excerptsList.hidden = !excerpts;
     if (!excerpts) {
       hideFullQuote();
@@ -1312,8 +1332,17 @@
     answers?.connect(helpers,(chat,id) => createOutline(chat,id,outgoing));
   const followPrompt = answer?.follow;
 
-  const excerpts = globalThis.RefinedChatGPTExcerpts?.({turnInfo,scrollParent,origin,chapterFor,icon,changed:excerptsChanged,
+  const excerpts = globalThis.RefinedChatGPTExcerpts?.({turnInfo,scrollParent,origin,chapterFor,sourceInfo,icon,changed:excerptsChanged,
     threadNodes,inThread,scope:sideRoot || document.body,signal});
+
+  library?.listen(signal,(key,uid) => {
+    if (!cacheKey || key !== cacheKey.replace(/^outline:/,'excerpts:') ||
+        !scroller?.isConnected || location.pathname !== page) return;
+    const entry = entries.find(row => row.uid === uid);
+    if (!entry) return;
+    jumpToExcerpt(entry);
+    return true;
+  });
 
   // 图表可能依次经历整轮卸载、代码占位、预览挂载和尺寸调整。坐标只用于触发加载，
   // 每次换壳后重新匹配原图，等落点稳定才闪烁。用户接管后不再纠偏或恢复旧位置。

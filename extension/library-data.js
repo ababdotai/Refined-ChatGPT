@@ -1,0 +1,93 @@
+// 只读视图。沿用各个话题的已有记录，不迁移、不建立第二份摘记库。
+(() => {
+  'use strict';
+  const i18n = globalThis.RefinedChatGPTI18n;
+  const {styleOf} = globalThis.RefinedChatGPTExcerptStyle;
+  const tr = (zh,en) => i18n.locale === 'en' ? en : zh;
+  const keyPattern = /^excerpts:v1:(side:)?([\w-]+)$/;
+  const blocks = ['table','code','formula','image','diagram','chart','file','audio','video'];
+  const types = ['text','thought',...blocks];
+  function typeName(kind) {
+    if (kind === 'text') return tr('文字','Text');
+    if (kind === 'diagram') return tr('流程图','Diagram');
+    return i18n.t(kind+'Label');
+  }
+  const nonempty = s => typeof s === 'string' && s.trim();
+  const chatId = s => typeof s === 'string' && /^[\w-]+$/.test(s);
+  const thumbnail = s => typeof s === 'string' && s.length <= 90000 && /^data:image\/webp;base64,[a-zA-Z0-9+/]+=*$/.test(s);
+
+  async function read() {
+    const local = chrome.storage.local;
+    if (!local.getKeys) return collect(await local.get(null));
+    // 不加载没有摘记的对话目录，也不读取无关的用户设置。
+    const keys = (await local.getKeys()).filter(key => keyPattern.test(key));
+    const values = await local.get(keys);
+    const outlines = keys.filter(key => values[key]?.length).map(key => key.replace(/^excerpts:/,'outline:'));
+    return collect({...values,...await local.get(outlines)});
+  }
+
+  function collect(data) {
+    const notes = [], sources = new Map();
+    let skipped = 0;
+    for (const [key,rows] of Object.entries(data)) {
+      const match = key.match(keyPattern);
+      if (!match) continue;
+      if (!Array.isArray(rows)) { skipped++; continue; }
+      if (!rows.length) continue;
+      const side = !!match[1], id = match[2];
+      const cache = data[key.replace(/^excerpts:/,'outline:')];
+      const prompts = !cache?.disabled && Array.isArray(cache?.rows)
+        ? cache.rows.filter(item => nonempty(item?.text)) : [];
+      const title = rows.find(row => nonempty(row?.chatTitle))?.chatTitle;
+      const fallback = (side ? tr('侧聊','Side chat') : tr('对话','Chat'))+' · '+id.slice(-8);
+      // 目录预览仅用于本地查找和显示，不作为摘记内容或标题写入导出文件。
+      const name = title || prompts[0]?.text;
+      const source = {key,side,id,title:title || fallback,name:name ? (side ? tr('侧聊 · ','Side chat · ') : '')+name : fallback,
+        count:0,latest:0};
+      const byId = new Map(), byHint = new Map();
+      for (const prompt of prompts) {
+        if (prompt.id) byId.set(prompt.id,prompt);
+        if (prompt.hint) byHint.set(prompt.hint,prompt);
+      }
+      for (const row of rows) {
+        if (!nonempty(row?.text) || !nonempty(row.uid)) { skipped++; continue; }
+        const createdAt = Number.isSafeInteger(row.createdAt) && row.createdAt > 0 && row.createdAt <= 8640000000000000
+          ? row.createdAt : null;
+        const chapter = row.chapter || row;
+        const prompt = chapter.id ? byId.get(chapter.id) : byHint.get(chapter.hint);
+        const kind = blocks.includes(row.kind) ? row.kind : row.thought ? 'thought' : 'text';
+        const ink = kind === 'text' || kind === 'thought' ? styleOf(row) : null;
+        const destination = side ? (chatId(row.parentId) ? row.parentId : '') : id;
+        const url = destination ? 'https://chatgpt.com/c/'+destination : '';
+        const {text,uid} = row;
+        const split = ['code','formula','table'].includes(kind) ? text.indexOf('\n') : -1;
+        const body = split > 0 ? text.slice(split+1) : text;
+        const caption = split > 0 ? text.slice(0,split) : '';
+        const label = typeName(kind);
+        const search = [text,source.name,prompt?.text,label,ink && i18n.t(ink.color),ink && i18n.t(ink.line)]
+          .filter(Boolean).join('\n').toLowerCase();
+        const preview = !ink && thumbnail(row.preview) ? row.preview : '';
+        notes.push({id:key+':'+uid,uid,source,url,createdAt,kind,label,ink,body,caption,
+          prompt:prompt?.text || '',text,preview,search});
+        source.latest = Math.max(source.latest,createdAt || 0);
+        source.count++;
+      }
+      if (source.count) sources.set(key,source);
+    }
+    return {notes,sources,skipped};
+  }
+
+  function sort(notes,order) {
+    // 旧版只记录了各会话内的逆序。未知日期始终放在已知日期之后，不用滚动位置推断时间。
+    return notes.toSorted((a,b) => {
+      if (order === 'chat') {
+        const difference = a.source.name.localeCompare(b.source.name,i18n.locale) || a.source.key.localeCompare(b.source.key);
+        if (difference) return difference;
+      }
+      if (Boolean(a.createdAt) !== Boolean(b.createdAt)) return a.createdAt ? -1 : 1;
+      return order === 'oldest' ? a.createdAt-b.createdAt : b.createdAt-a.createdAt;
+    });
+  }
+
+  globalThis.RefinedLibraryData = Object.freeze({read,collect,sort,keyPattern,types,typeName,tr});
+})();

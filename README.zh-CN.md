@@ -6,8 +6,9 @@
   左侧跳章节，右侧找提问和摘记。选中一段或整条回答，复制到 Markdown 或飞书。</p>
 <p align="center">
   <a href="README.md">English</a> · <strong>简体中文</strong>　
-  <a href="https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.7.1/Refined-ChatGPT-v0.7.1.zip">下载 Chrome 扩展 v0.7.1</a> ·
+  <a href="https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.8.0/Refined-ChatGPT-v0.8.0.zip">下载 Chrome 扩展 v0.8.0</a> ·
   <a href="#安装">安装</a> ·
+  <a href="#在摘记库里跨对话查找和导出">摘记库</a> ·
   <a href="https://github.com/ababdotai/Refined-ChatGPT/releases/latest">更新说明</a>
 </p>
 
@@ -66,6 +67,19 @@
   <img src="docs/screenshots/style-zh.png" width="32%" alt="在摘记列表中更换划线样式和颜色">
 </p>
 
+## 在摘记库里跨对话查找和导出
+
+还记得那张对比表里的「交互延迟」，却想不起在哪次聊天里？打开 **摘记库**，搜这几个字，点卡片就能看到对应的单元格。点 **回到原文** 可打开来源对话，重新定位那张表。
+
+<img src="docs/screenshots/library-zh.png" width="100%" alt="摘记库汇总六个示例对话里的十四条摘记。左侧按类型、标注颜色或来源对话筛选，右侧显示带原标注的文字、表格、流程图和代码。">
+
+- **打开**　点 ChatGPT 左栏「更多」下方的书签、右侧摘记面板底部的「打开摘记库」，或 Chrome 工具栏上的扩展图标。
+- **查找**　按 `⌘ K`、`Ctrl K` 或 `/` 搜索全文、对话和已有的提问预览。可按类型、颜色或来源筛选，切换卡片和列表。打开一条后，用左右方向键翻阅。
+- **选择范围**　直接导出全部或当前筛选结果。也可以点「选择」跨对话勾选，再用「查看已选」核对。分享前可取消「附上对话标题和链接」。
+- **复制或下载**　支持 Markdown、离线 HTML、CSV、JSON 和纯文本。想把几条摘记一起粘到文档，在[导出窗口](docs/screenshots/library-export-zh.png)选 HTML，再点「复制富文本」。要保存 PDF，选「打印 / PDF」并在打印窗口另存。
+
+摘记库读取当前 Chrome 配置里已保存的摘记。早期记录可能缺少保存时间或侧聊的主对话链接，内容仍可查阅。
+
 ## 只取一个公式，或带走整条回答
 
 **只要公式**，把鼠标移到它上面，点「复制公式源码」。拿到的是不带分隔符的 TeX，可以直接粘到飞书的 `/eq` 公式框里。只有能读到源码的公式才会显示按钮。
@@ -100,17 +114,21 @@
 
 ## 安装
 
-1. 下载 [Refined-ChatGPT-v0.7.1.zip](https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.7.1/Refined-ChatGPT-v0.7.1.zip) 并解压。
+1. 下载 [Refined-ChatGPT-v0.8.0.zip](https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.8.0/Refined-ChatGPT-v0.8.0.zip) 并解压。
 2. 在 Chrome 打开 `chrome://extensions`，开启「开发者模式」，点「加载已解压的扩展程序」，选择含有 `manifest.json` 的文件夹。
 3. 刷新 ChatGPT，打开一段对话。控件根据 Chrome 界面语言自动显示简体中文或英文，支持浅色和深色主题。
 
-**更新扩展后摘记保存不了？** 先复制未发送的草稿和只保存在本页的摘记。等扩展重新加载完成后，刷新正在使用的 ChatGPT 标签页，重新选中原文并摘记。通常无需再次重载扩展。
+**从旧版升级**　先复制未发送的草稿和仅在当前页保留的摘记。将 ZIP 解压到原扩展目录并覆盖同名文件，在同一 Chrome 配置的 `chrome://extensions` 中点原扩展的「重新加载」，再刷新 ChatGPT。请保留原扩展和目录，以便继续读取已有摘记。
 
-想先试试？下载并解压[源码包](https://github.com/ababdotai/Refined-ChatGPT/archive/refs/tags/v0.7.1.zip)，用 Chrome 打开 [tests/outline.html](tests/outline.html) 体验目录和划线，或打开 [tests/index.html](tests/index.html) 对照复制结果。离线演示不会改动系统剪贴板。
+**更新后摘记保存不了？** 等扩展加载完成，刷新出错的 ChatGPT 标签页，重新选中原文并摘记。通常无需再次重载扩展。
+
+想先试试？下载并解压[源码包](https://github.com/ababdotai/Refined-ChatGPT/archive/refs/tags/v0.8.0.zip)，用 Chrome 打开 [tests/outline.html](tests/outline.html) 体验目录和划线，或打开 [tests/index.html](tests/index.html) 对照复制结果。离线演示不会改动系统剪贴板。
 
 ## 隐私与本地数据
 
-扩展仅在 `chatgpt.com` 和 `chat.openai.com` 运行，无需 API 密钥。它在本地处理内容，不上传对话，不读取剪贴板，也不接管普通复制快捷键。
+扩展仅在 `chatgpt.com` 和 `chat.openai.com` 注入页面控件。摘记库在独立的扩展标签页中打开。它在本地处理内容，无需 API 密钥，不上传对话，不读取剪贴板，也不接管普通复制快捷键。
+
+从 v0.8.0 起，扩展会记录新摘记的保存时间。目录缓存开启时可附上简短的对话标题，侧聊可记录主对话 ID。导出不会附带缓存的提问预览。HTML 和 JSON 可包含已有缩略图，原文件仍需从来源对话获取。
 
 普通话题默认在当前浏览器配置中缓存提问预览和定位信息。只有主动摘记的内容才会加入摘记。图片摘记在本地保存定位信息、简短说明和可用的缩略图，不保存原图文件或临时链接。浏览器无法生成缩略图时，仍可点击说明跳转。临时聊天、无痕窗口和没有话题 ID 的页面只在当前页保留目录和摘记。
 

@@ -1,8 +1,9 @@
 {
+  "openLibrary": {"message": "Open excerpt library · Refined ChatGPT"},
   "extensionName": {
     "message": "Refined ChatGPT"
   },
   "extensionDescription": {
-    "message": "Search long ChatGPT chats, highlight passages, and copy replies to Markdown or Feishu with code, TeX and Mermaid. Works locally."
+    "message": "Search ChatGPT chats, save and export excerpts across chats, and copy replies to Markdown or Feishu with TeX and Mermaid."
   }
 }

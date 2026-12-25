@@ -137,7 +137,7 @@
     };
   }
 
-  globalThis.RefinedChatGPTExcerpts = function({turnInfo,scrollParent,origin,chapterFor,changed,icon,threadNodes,inThread,scope,signal}) {
+  globalThis.RefinedChatGPTExcerpts = function({turnInfo,scrollParent,origin,chapterFor,sourceInfo,changed,icon,threadNodes,inThread,scope,signal}) {
     const selection = () => readSelection(inThread);
     const figures = globalThis.RefinedChatGPTFigures({identity,scrollParent,origin,chapterFor,icon,current:()=>session,write,remove,
       threadNodes,scope,signal});
@@ -203,7 +203,12 @@
       const {key} = current;
       const old = key ? await storage.get(key) : current.rows;
       if (session !== current || current.path !== location.pathname) return;
-      const rows = transform(Array.isArray(old) ? old : []);
+      const previous = Array.isArray(old) ? old : [];
+      const rows = transform(previous);
+      // 文字与内容块共用这条写入路径。只为新建的记录补充来源，改笔型时保留原时间。
+      if (key && rows.length > previous.length) {
+        Object.assign(rows[0],sourceInfo(),{createdAt:Date.now()});
+      }
       if (key) await storage.set({[key]:rows});
       if (session === current && JSON.stringify(current.rows) !== JSON.stringify(rows)) receive(rows);
     }

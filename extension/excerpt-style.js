@@ -4,6 +4,17 @@
   const {t} = globalThis.RefinedChatGPTI18n;
   const lines = ['highlight','underline','wavy','strike'];
   const colors = {pink:'#ff9ba9',purple:'#b6a1ff',blue:'#87baff',green:'#8bd89d',yellow:'#ffd383'};
+  const blockIcons = Object.freeze({
+    table:'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM3 9h18M3 14h18M10 9v11',
+    code:'m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16',
+    formula:'M17 4H6l7 8-7 8h12',
+    file:'M5 3h9l5 5v13H5ZM14 3v6h5M9 13h6M9 17h4',
+    audio:'M4 10v4m4-8v12m4-15v18m4-14v10m4-8v6',
+    video:'M4 5h16v14H4ZM10 9l5 3-5 3Z',
+    chart:'M4 4v16h16M8 15v-4m5 4V6m5 9V9',
+    diagram:'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4m-6 4v-4h12v4',
+    image:'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm-2 13 6-6 4 4 3-3 5 5M15 8h1',
+  });
   function styleOf(row) {
     return {
       line:lines.includes(row?.line) ? row.line : 'highlight',
@@ -36,11 +47,14 @@
 
   function decorate(row,edit,text) {
     const {line,color} = styleOf(row);
-    const label = [t('excerptStyle'),t(line),t(color)].join(' · ');
-    edit.title = label;
-    edit.setAttribute('aria-label',label);
-    edit.style.setProperty('--accent',line === 'highlight' ? colors[color] : 'var(--refined-chatgpt-ink-'+color+')');
-    sample(edit,line);
+    if (edit) {
+      const label = [t('excerptStyle'),t(line),t(color)].join(' · ');
+      edit.title = label;
+      edit.setAttribute('aria-label',label);
+      edit.style.setProperty('--accent',line === 'highlight' ? colors[color] : 'var(--refined-chatgpt-ink-'+color+')');
+      sample(edit,line);
+    }
+    if (!text) return;
     if (line === 'highlight') text.style.backgroundColor = 'var(--refined-chatgpt-fill-'+color+')';
     else {
       const pen = line === 'strike' ? 'line-through' : line === 'wavy' ? 'underline wavy' : 'underline';
@@ -116,5 +130,5 @@
     });
     return bar;
   }
-  globalThis.RefinedChatGPTExcerptStyle = Object.freeze({styleOf,decorate,picker,css});
+  globalThis.RefinedChatGPTExcerptStyle = Object.freeze({styleOf,decorate,picker,css,blockIcons,colors:Object.freeze(colors)});
 })();
