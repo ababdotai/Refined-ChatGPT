@@ -4,7 +4,8 @@
   const i18n = globalThis.RefinedChatGPTI18n;
   const {styleOf} = globalThis.RefinedChatGPTExcerptStyle;
   const tr = (zh,en) => i18n.locale === 'en' ? en : zh;
-  const keyPattern = /^excerpts:v1:(side:)?([\w-]+)$/;
+  const sites = globalThis.RefinedChatGPTPlatforms;
+  const keyPattern = sites.excerptKey;
   const blocks = ['table','code','formula','image','diagram','chart','file','audio','video'];
   const types = ['text','thought',...blocks];
   function typeName(kind) {
@@ -13,7 +14,6 @@
     return i18n.t(kind+'Label');
   }
   const nonempty = s => typeof s === 'string' && s.trim();
-  const chatId = s => typeof s === 'string' && /^[\w-]+$/.test(s);
   const thumbnail = s => typeof s === 'string' && s.length <= 90000 && /^data:image\/webp;base64,[a-zA-Z0-9+/]+=*$/.test(s);
 
   async function read() {
@@ -68,7 +68,9 @@
       if (!match) continue;
       if (!Array.isArray(rows)) { skipped++; continue; }
       if (!rows.length) continue;
-      const side = !!match[1], id = match[2];
+      const side = match[1] === 'side', id = match[2];
+      const platform = side || !match[1] ? 'chatgpt' : match[1];
+      const brand = sites.name(platform);
       const cache = data[key.replace(/^excerpts:/,'outline:')];
       const prompts = !cache?.disabled && Array.isArray(cache?.rows)
         ? cache.rows.filter(item => nonempty(item?.text)) : [];
@@ -76,23 +78,25 @@
       const fallback = (side ? tr('侧聊','Side chat') : tr('对话','Chat'))+' · '+id.slice(-8);
       // 目录预览仅用于本地查找和显示，不作为摘记内容或标题写入导出文件。
       const name = title || prompts[0]?.text;
-      const source = {key,side,id,title:title || fallback,name:name ? (side ? tr('侧聊 · ','Side chat · ') : '')+name : fallback,
+      const source = {key,side,id,platform,title:title || fallback,
+        name:brand+' · '+(name ? (side ? tr('侧聊 · ','Side chat · ') : '')+name : fallback),
         count:0,latest:0};
-      const byId = new Map(), byHint = new Map();
+      const byId = new Map(), byHint = new Map(), byAnchor = new Map();
       for (const prompt of prompts) {
         if (prompt.id) byId.set(prompt.id,prompt);
         if (prompt.hint) byHint.set(prompt.hint,prompt);
+        if (prompt.anchor) byAnchor.set(prompt.anchor,byAnchor.has(prompt.anchor) ? null : prompt);
       }
       for (const row of rows) {
         if (!nonempty(row?.text) || !nonempty(row.uid)) { skipped++; continue; }
         const createdAt = Number.isSafeInteger(row.createdAt) && row.createdAt > 0 && row.createdAt <= 8640000000000000
           ? row.createdAt : null;
         const chapter = row.chapter || row;
-        const prompt = chapter.id ? byId.get(chapter.id) : byHint.get(chapter.hint);
+        const prompt = chapter.id ? byId.get(chapter.id) : chapter.anchor ? byAnchor.get(chapter.anchor) :
+          platform === 'chatgpt' ? byHint.get(chapter.hint) : undefined;
         const kind = blocks.includes(row.kind) ? row.kind : row.thought ? 'thought' : 'text';
         const ink = kind === 'text' || kind === 'thought' ? styleOf(row) : null;
-        const destination = side ? (chatId(row.parentId) ? row.parentId : '') : id;
-        const url = destination ? 'https://chatgpt.com/c/'+destination : '';
+        const url = sites.sourceURL(platform,side ? row.parentId : id);
         const {text,uid} = row;
         const split = ['code','formula','table'].includes(kind) ? text.indexOf('\n') : -1;
         const body = split > 0 ? text.slice(split+1) : text;

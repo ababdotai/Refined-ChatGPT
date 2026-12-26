@@ -6,11 +6,13 @@
   左侧跳章节，右侧找提问和摘记。选中一段或整条回答，复制到 Markdown 或飞书。</p>
 <p align="center">
   <a href="README.md">English</a> · <strong>简体中文</strong>　
-  <a href="https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.8.0/Refined-ChatGPT-v0.8.0.zip">下载 Chrome 扩展 v0.8.0</a> ·
+  <a href="https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.9.0/Refined-ChatGPT-v0.9.0.zip">下载 Chrome 扩展 v0.9.0</a> ·
   <a href="#安装">安装</a> ·
   <a href="#在摘记库里跨对话查找和导出">摘记库</a> ·
   <a href="https://github.com/ababdotai/Refined-ChatGPT/releases/latest">更新说明</a>
 </p>
+
+**v0.9.0 新增 Claude、Kimi 和 DeepSeek 实验性支持。** 在这三个站点也能查找提问、按章节跳转、摘记和复制回答。打开摘记库，点平台图标即可筛选来源。新版已用离线示例验证，登录后的页面布局仍可能有差异。下方截图、侧聊和思考摘记以 ChatGPT 为例。
 
 <img src="docs/screenshots/answer-outline-zh.png" width="100%" alt="左侧回答目录定位到「1.25 秒，还是 1.78 秒？」，中间的回答用三种划线标出结论和异常值，右侧按提问汇总五条摘记。下方可复制到 Markdown 或飞书。">
 
@@ -37,7 +39,7 @@
 - **接着上次读**　滚动时，目录会累积已经加载过的提问。刷新或切回话题时，先显示本机缓存，再合并新内容。
 - **补齐较早的提问**　点「补全目录」，扩展会从底部逐屏往上收集提问，结束后尝试回到原位。手动滚动即可打断。页面没有加载出来的内容仍可能遗漏。
 
-在**目录设置**里，可以选择「快速」或「平滑」跳转。宽度和跳转方式对所有话题生效，缓存可按话题暂停或清除。
+在**目录设置**里，可以选择「快速」或「平滑」跳转。宽度和跳转方式对同一平台的所有话题生效，缓存可按话题暂停或清除。
 
 ## 摘记文字、表格和图表，按提问回看
 
@@ -74,9 +76,9 @@
 <img src="docs/screenshots/library-zh.png" width="100%" alt="摘记库汇总六个示例对话里的十四条摘记。左侧按类型、标注颜色或来源对话筛选，右侧显示带原标注的文字、表格、流程图和代码。">
 
 - **打开**　点 ChatGPT 左栏「更多」下方的书签、右侧摘记面板底部的「打开摘记库」，或 Chrome 工具栏上的扩展图标。
-- **查找**　按 `⌘ K`、`Ctrl K` 或 `/` 搜索全文、对话和已有的提问预览。可按类型、颜色或来源筛选，切换卡片和列表。打开一条后，用左右方向键翻阅。
+- **查找**　按 `⌘ K`、`Ctrl K` 或 `/` 搜索全文、对话和已有的提问预览。可按类型、颜色或来源对话筛选。保存了多个平台的摘记时，点平台图标和名称即可筛选，再点一次取消。可切换卡片和列表。打开一条后，用左右方向键翻阅。
 - **选择范围**　直接导出全部或当前筛选结果。也可以点「选择」跨对话勾选，再用「查看已选」核对。分享前可取消「附上对话标题和链接」。
-- **删除摘记**　点卡片、列表或阅读窗口的垃圾桶删除单条。批量清理时，点「选择」勾选摘记，再点「删除所选」。切换筛选后，之前勾选的摘记仍在删除范围内。确认后本机摘记和对应标记会一起移除，ChatGPT 原文和目录缓存保留。删除无法撤销。
+- **删除摘记**　点卡片、列表或阅读窗口的垃圾桶删除单条。批量清理时，点「选择」勾选摘记，再点「删除所选」。切换筛选后，之前勾选的摘记仍在删除范围内。确认后本机摘记和对应标记会一起移除，原始对话和目录缓存保留。删除无法撤销。
 - **复制或下载**　支持 Markdown、离线 HTML、CSV、JSON 和纯文本。想把几条摘记一起粘到文档，在[导出窗口](docs/screenshots/library-export-zh.png)选 HTML，再点「复制富文本」。要保存 PDF，选「打印 / PDF」并在打印窗口另存。
 
 摘记库读取当前 Chrome 配置里已保存的摘记。早期记录可能缺少保存时间或侧聊的主对话链接，内容仍可查阅。
@@ -115,24 +117,24 @@
 
 ## 安装
 
-1. 下载 [Refined-ChatGPT-v0.8.0.zip](https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.8.0/Refined-ChatGPT-v0.8.0.zip) 并解压。
+1. 下载 [Refined-ChatGPT-v0.9.0.zip](https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.9.0/Refined-ChatGPT-v0.9.0.zip) 并解压。
 2. 在 Chrome 打开 `chrome://extensions`，开启「开发者模式」，点「加载已解压的扩展程序」，选择含有 `manifest.json` 的文件夹。
-3. 刷新 ChatGPT，打开一段对话。控件根据 Chrome 界面语言自动显示简体中文或英文，支持浅色和深色主题。
+3. 刷新已打开的聊天页面，进入一段对话。控件根据 Chrome 界面语言自动显示简体中文或英文，支持浅色和深色主题。
 
-**从旧版升级**　先复制未发送的草稿和仅在当前页保留的摘记。将 ZIP 解压到原扩展目录并覆盖同名文件，在同一 Chrome 配置的 `chrome://extensions` 中点原扩展的「重新加载」，再刷新 ChatGPT。请保留原扩展和目录，以便继续读取已有摘记。
+**从旧版升级**　先复制未发送的草稿和仅在当前页保留的摘记。将 ZIP 解压到原扩展目录并覆盖同名文件，在同一 Chrome 配置的 `chrome://extensions` 中点原扩展的「重新加载」，再刷新聊天页面。请保留原扩展和目录，以便继续读取已有摘记。
 
-**更新后摘记保存不了？** 等扩展加载完成，刷新出错的 ChatGPT 标签页，重新选中原文并摘记。通常无需再次重载扩展。
+**更新后摘记保存不了？** 等扩展加载完成，刷新出错的聊天标签页，重新选中原文并摘记。通常无需再次重载扩展。
 
-想先试试？下载并解压[源码包](https://github.com/ababdotai/Refined-ChatGPT/archive/refs/tags/v0.8.0.zip)，用 Chrome 打开 [tests/outline.html](tests/outline.html) 体验目录和划线，或打开 [tests/index.html](tests/index.html) 对照复制结果。离线演示不会改动系统剪贴板。
+想先试试？下载并解压[源码包](https://github.com/ababdotai/Refined-ChatGPT/archive/refs/tags/v0.9.0.zip)，用 Chrome 打开 [tests/outline.html](tests/outline.html) 体验目录和划线，或打开 [tests/index.html](tests/index.html) 对照复制结果。离线演示不会改动系统剪贴板。
 
 ## 隐私与本地数据
 
-扩展仅在 `chatgpt.com` 和 `chat.openai.com` 注入页面控件。摘记库在独立的扩展标签页中打开。它在本地处理内容，无需 API 密钥，不上传对话，不读取剪贴板，也不接管普通复制快捷键。
+扩展仅在 `chatgpt.com`、`chat.openai.com`、`www.kimi.com`、`chat.deepseek.com` 和 `claude.ai` 的 HTTPS 顶层页面注入脚本，覆盖这五个主机的全部路径。偏好和会话数据按平台分开，摘记库可按平台名称搜索。摘记库在独立的扩展标签页中打开。它在本地处理内容，无需 API 密钥，不上传对话，不读取剪贴板，也不接管普通复制快捷键。
 
 从 v0.8.0 起，扩展会记录新摘记的保存时间。目录缓存开启时可附上简短的对话标题，侧聊可记录主对话 ID。导出不会附带缓存的提问预览。HTML 和 JSON 可包含已有缩略图，原文件仍需从来源对话获取。
 
-普通话题默认在当前浏览器配置中缓存提问预览和定位信息。只有主动摘记的内容才会加入摘记。图片摘记在本地保存定位信息、简短说明和可用的缩略图，不保存原图文件或临时链接。浏览器无法生成缩略图时，仍可点击说明跳转。临时聊天、无痕窗口和没有话题 ID 的页面只在当前页保留目录和摘记。
+普通话题默认在当前浏览器配置中缓存提问预览和定位信息。只有主动摘记的内容才会加入摘记。图片摘记在本地保存定位信息、简短说明和可用的缩略图，不保存原图文件或临时链接。浏览器无法生成缩略图时，仍可点击说明跳转。能识别的临时聊天、无痕窗口和没有话题 ID 的页面只在当前页保留目录和摘记。如果站点未提供可识别的隐私标志，扩展可能按普通话题处理。
 
 **删除线上对话后，本机记录仍会保留。** 如需一并清理，请先删除摘记，再到目录设置中选择「清除并停用此话题缓存」。清除目录不会删除摘记。
 
-[权限清单](extension/manifest.json) · [开发与验证](docs/development.md) · [离线测试结果](docs/test-results.txt)
+[权限清单](extension/manifest.json) · [开发与验证](docs/development.md) · [v0.8.0 离线测试记录](docs/test-results.txt)

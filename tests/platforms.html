@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src data: file:; connect-src 'none'; frame-src 'none'; form-action 'none'">
+  <title>Refined ChatGPT · 本地合成测试</title>
+  <link rel="stylesheet" href="excerpts.css">
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;height:100dvh;display:flex;flex-direction:column;background:#fafaf9;color:#242c34;font:15px/1.65 system-ui,sans-serif}
+    #bar,footer{background:white;border-bottom:1px solid #e0e5e6;padding:12px 24px}
+    #bar,footer,.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    #bar strong{margin-right:6px;font-size:16px}
+    #bar small{color:#915210;background:#fff4d9;border-radius:6px;padding:3px 8px}
+    .controls{margin-left:auto}
+    #bar button,#bar select,footer button{background:white;color:inherit;border:1px solid #d4dcdd;border-radius:8px;padding:6px 10px;font:inherit;font-size:14px;cursor:pointer}
+    #bar button:hover,footer button:hover{background:#eef7f4}
+    #bar [aria-pressed=true],#bar #stream{color:white;background:#166759;border-color:#166759}
+    main{overflow-y:auto;flex:1;padding:28px 48px 80px;scroll-padding-top:16px;overflow-anchor:none}
+    #thread{max-width:710px;margin:auto}
+    .pair{margin-bottom:60px}
+    .question{border-radius:16px 16px 4px 16px;padding:10px 18px;background:#e5f0ec;width:fit-content;margin:0 0 24px auto}
+    .reply{margin:16px 0}
+    .reply h2{font-size:22px}.reply h3{font-size:17px}
+    .reply table{width:100%;border-collapse:collapse;margin:16px 0}
+    th,td{text-align:left;padding:8px 14px;border:1px solid #d9dede}
+    .reply pre{padding:14px;background:#f0f2f2;border-radius:10px;overflow:auto}
+    .katex{color:#13584f;font-size:18px}
+    footer{border-top:1px solid #e0e5e6;border-bottom:none;color:#536467;font-size:13px}
+    #status{margin-right:auto}
+    #preview{width:min(800px,96vw);border:0;border-radius:14px;padding:22px}
+    #preview::backdrop{background:#16282c55}
+    #preview pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:58vh;overflow:auto}
+    #preview button{float:right}
+    .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    @media(max-width:960px){.controls{margin-left:0}#bar,footer{padding:8px}}
+    .demo-native .demo-row,.demo-native .demo-code-actions,.demo-native .table-buttons,.demo-options,.demo-native .segment-assistant-actions{display:flex;align-items:center;gap:5px}
+    .demo-native .demo-row,.demo-native .demo-code-actions{color:#555b64}
+    .demo-native [data-original],.demo-options .demo-option{display:inline-flex;justify-content:center;align-items:center;cursor:pointer;border:0;border-radius:7px;height:28px;min-width:28px;font:500 13px system-ui;background:none;color:inherit;padding:0 5px}
+    .demo-notice{color:#838990;font-style:italic}
+    .demo-options [role=separator]{width:1px;height:15px;background:#8884}
+    .demo-options svg{margin-left:5px;width:16px}
+    .demo-row .ds-icon-button{display:flex}
+    .demo-native [data-original]:hover{background:#8882}
+    .demo-native .demo-options [data-original]{padding:0 10px}
+    .demo-options{gap:0}
+    .demo-pop{position:fixed;z-index:20;padding:4px;border-radius:12px;background:#fff;border:1px solid #ddd;box-shadow:0 3px 12px #0002}
+    .demo-native :is([data-chrome],.md-code-block-banner,.segment-code-header){display:flex;align-items:center;justify-content:space-between;border-radius:10px 10px 0 0;padding:4px 12px;background:#e9ebee;font:13px monospace}
+    .demo-native .reply pre{margin-top:0;border-radius:0 0 10px 10px}
+    .demo-native .table-buttons{float:right}
+    .demo-native .markdown-table table{margin:0;table-layout:fixed}
+    .demo-native .question{margin-bottom:20px}
+    .demo-native .reply h2{margin-bottom:52px}
+    @media(max-width:580px){
+      .demo-native main{padding:18px 14px}
+      .demo-native #bar .controls button,.demo-native footer span:not(#status){display:none}
+      .demo-native .reply h2{font-size:18px}
+      .demo-native .demo-options [data-original]{padding:0 7px}
+    }
+    @media(prefers-color-scheme:dark){
+      .demo-native{color-scheme:dark}
+      .demo-native :is(body,#bar,footer,.demo-pop,#bar select,#bar button,footer button){background:#242424;border-color:#555;color:#eee}
+      .demo-native :is(.demo-row,.demo-code-actions){color:#ccc}
+      .demo-native :is(.question,.reply pre,[data-chrome],.md-code-block-banner,.segment-code-header){background:#363636}
+      .demo-native .katex{color:#a4cebd}
+      .demo-native :is(th,td){border-color:#555}
+    }
+  </style>
+  <script src="lab-api.js"></script>
+</head>
+<body>
+  <div id="bar">
+    <strong>Refined ChatGPT</strong><small>本地合成 · 真实站点未验证</small>
+    <div class="controls">
+      <select id="site" aria-label="平台">
+        <option value="chatgpt">ChatGPT</option><option value="kimi">Kimi</option>
+        <option value="deepseek">DeepSeek</option><option value="claude">Claude</option>
+      </select>
+      <button id="a">会话 A</button><button id="b">会话 B</button><button id="temp">临时</button>
+      <button id="stream">流式生成</button><button id="redraw">重绘</button>
+      <button id="library">摘记库</button>
+    </div>
+  </div>
+  <main><div id="thread"></div></main>
+  <footer>
+    <span id="status" role="status"></span>
+    <span>选中正文可摘记，悬停表格可保存整表</span>
+    <button id="clipboard">模拟剪贴板 · 0</button>
+    <button id="storage">测试存储</button>
+  </footer>
+  <dialog id="preview"><form method="dialog"><button>关闭</button></form><strong></strong><pre></pre></dialog>
+  <script src="fixtures.js"></script>
+  <script src="extension.js"></script>
+</body>
+</html>

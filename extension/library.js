@@ -1,18 +1,19 @@
 // 摘记库仅在扩展的独立标签页运行。筛选、选择、预览和导出始终用同一批本地快照。
 (() => {
   'use strict';
-  const {tr,t,localize,icon,add,button,content,type,time,marked} = globalThis.RefinedLibraryView;
+  const {tr,t,localize,icon,platformIcon,add,button,content,type,time,marked} = globalThis.RefinedLibraryView;
+  const sites = globalThis.RefinedChatGPTPlatforms;
   const data = globalThis.RefinedLibraryData;
   const output = globalThis.RefinedLibraryExport;
   const {colors} = globalThis.RefinedChatGPTExcerptStyle;
   const $ = id => document.getElementById(id);
   const pageSize = 36;
   let model = {notes:[],sources:new Map()}, ordered = [], results = [], limit = pageSize;
-  let kind = '', color = '', chat = '', query = '', rawQuery = '', selecting = false, reviewing = false;
+  let kind = '', color = '', platform = '', chat = '', query = '', rawQuery = '', selecting = false, reviewing = false;
   let current, snapshot, toastTimer, loading = true, error = false, revision = 0;
   const selected = new Set();
   const scoped = () => selecting ? ordered.filter(n => selected.has(n.id)) : results;
-  const filtered = () => !!(kind || color || chat || query);
+  const filtered = () => !!(kind || color || platform || chat || query);
   const noteCount = n => tr(n+' 条摘记',n+(n === 1 ? ' excerpt' : ' excerpts'));
   const closeReader = () => $('reader').close();
   const deletion = $('deletion');
@@ -42,7 +43,7 @@
   $('hideFilters').onclick = $('shade').onclick = () => filters(false);
 
   function reset() {
-    kind = color = chat = query = rawQuery = $('query').value = $('chatQuery').value = '';
+    kind = color = platform = chat = query = rawQuery = $('query').value = $('chatQuery').value = '';
     reviewing = false;
     renderChats();
     change();
@@ -90,6 +91,26 @@
       swatch.style.setProperty('--swatch',hex);
       swatch.disabled = !paints.has(name);
     }
+    const platforms = $('platforms');
+    platforms.replaceChildren();
+    const totals = new Map();
+    for (const source of model.sources.values()) {
+      totals.set(source.platform,(totals.get(source.platform) || 0)+source.count);
+    }
+    // 跨标签更新后即使当前平台变空，也不能悄悄扩大筛选与导出范围。
+    for (const key of ['chatgpt','kimi','deepseek','claude']) {
+      if (!totals.has(key) && key !== platform) continue;
+      const name = sites.name(key), count = totals.get(key) || 0;
+      const row = button(platforms,'',name+' · '+noteCount(count),null,() => {
+        platform = platform === key ? '' : key;
+        if (platform && model.sources.get(chat)?.platform !== platform) chat = '';
+        renderChats();
+        change();
+      });
+      row.dataset.platform = key;
+      row.append(platformIcon(key),name);
+      add(row,'span','count',String(count));
+    }
     renderChats();
   }
   function renderChats() {
@@ -99,11 +120,13 @@
     const term = $('chatQuery').value.trim().toLowerCase();
     const grouped = [...model.sources.values()].sort((a,b) => b.latest-a.latest || a.name.localeCompare(b.name));
     for (const source of grouped) {
+      if (platform && source.platform !== platform) continue;
       if (term && !source.name.toLowerCase().includes(term)) continue;
-      const row = navigation(chats,'chat',source.name,source.count,() => {
+      const row = navigation(chats,null,source.name,source.count,() => {
         chat = chat === source.key ? '' : source.key;
         change();
       });
+      row.prepend(platformIcon(source.platform));
       row.dataset.source = source.key;
       row.setAttribute('aria-pressed',String(source.key === chat));
     }
@@ -138,23 +161,27 @@
   };
 
   function reflect() {
+    const platforms = $('platforms');
+    platforms.hidden = reviewing || (platforms.childElementCount < 2 && !platform);
+    for (const el of platforms.children) el.setAttribute('aria-pressed',String(el.dataset.platform === platform));
     for (const el of $('kinds').children) {
-      el.setAttribute('aria-pressed',String(!reviewing && (el.dataset.kind ? el.dataset.kind === kind : !kind && !chat && !color)));
+      el.setAttribute('aria-pressed',String(!reviewing && (el.dataset.kind ? el.dataset.kind === kind : !kind && !chat && !color && !platform)));
     }
     for (const el of $('colors').children) el.setAttribute('aria-pressed',String(!reviewing && el.dataset.color === color));
     for (const el of $('chats').querySelectorAll('button')) el.setAttribute('aria-pressed',String(!reviewing && el.dataset.source === chat));
     const bar = $('applied');
     bar.replaceChildren();
-    function chip(text,clear) {
+    function chip(text,clear,source) {
       const el = button(bar,'chip',tr('取消筛选','Remove filter')+' · '+text,'close',() => { clear(); change(); });
       const caption = document.createElement('span');
       caption.textContent = text;
       el.prepend(caption);
+      if (source) el.prepend(platformIcon(source.platform));
     }
     if (!reviewing) {
       if (kind) chip(data.typeName(kind),() => { kind = ''; });
       if (color) chip(t(color),() => { color = ''; });
-      if (chat) chip(model.sources.get(chat)?.name || t('sources'),() => { chat = ''; });
+      if (chat) chip(model.sources.get(chat)?.name || t('sources'),() => { chat = ''; },model.sources.get(chat));
       if (bar.childElementCount > 1 || (bar.childElementCount && query)) {
         const button = add(bar,'button','link',t('reset'));
         button.onclick = reset;
@@ -250,7 +277,7 @@
       say(tr('未能打开对话，请重新加载摘记库后再试','Could not open the chat. Reload the library and try again.'));
       return;
     }
-    // ChatGPT 先加载外壳再挂载时间线。仅在刚创建的标签页中请求定位，找不到时保留对话。
+    // 仅在刚创建的标签页中请求定位，找不到时保留对话。
     const end = Date.now()+15000;
     while (Date.now() < end) {
       try {
@@ -271,15 +298,15 @@
     const main = add(el,'div','preview');
     content(main,note,reviewing ? '' : query);
     const read = add(el,'button','read');
-    read.setAttribute('aria-label',note.label+' · '+note.body.slice(0,120));
+    read.setAttribute('aria-label',sites.name(note.source.platform)+' · '+note.label+' · '+note.body.slice(0,120));
     read.onclick = () => selecting ? select(note) : showReader(note);
     const footer = add(el,'div','card-bottom');
     const name = add(footer,'span','origin');
-    name.append(icon('chat'));
+    name.append(platformIcon(note.source.platform));
     const title = note.source.name;
     name.title = title;
     const hit = !reviewing && query && !note.body.toLowerCase().includes(query) && note.prompt.toLowerCase().includes(query);
-    marked(add(name,'span'),hit ? note.prompt : title,reviewing ? '' : query,96);
+    marked(add(name,'span'),hit ? sites.name(note.source.platform)+' · '+note.prompt : title,reviewing ? '' : query,96);
     button(footer,'icon',t('copy'),'copy',() => copy(note));
     if (note.url) button(footer,'icon open',t(note.source.side ? 'parent' : 'original'),'open',() => openSource(note));
     const remove = button(footer,'icon remove',t('deleteExcerpt'),'trash',() => askDelete([note]));
@@ -304,6 +331,7 @@
   function render() {
     const search = reviewing ? '' : query;
     results = ordered.filter(note => reviewing ? selected.has(note.id) :
+      (!platform || note.source.platform === platform) &&
       (!kind || note.kind === kind) && (!color || note.ink?.color === color) &&
       (!chat || note.source.key === chat) && (!search || note.search.includes(search)));
     reflect();
@@ -321,8 +349,8 @@
     $('emptyIcon').replaceChildren(icon(noMatch ? 'search' : 'all'));
     empty.querySelector('h2').textContent = noMatch ? tr('没有符合条件的摘记','No matching excerpts') : tr('还没有保存摘记','No saved excerpts yet');
     empty.querySelector('p').textContent = noMatch ? tr('换个关键词，或清除筛选条件再试。','Try a different word or clear your filters.') :
-        tr('在 ChatGPT 对话里选中文字，点「摘记」，或点表格、图片和代码块旁的书签。保存后就能在这里找到它们。',
-          'Select text in ChatGPT and choose Save excerpt, or click the bookmark next to a table, image or code block.');
+        tr('在 ChatGPT、Kimi、DeepSeek 或 Claude 对话里选中文字，点「摘记」，或点内容块旁的书签。',
+          'Select text in ChatGPT, Kimi, DeepSeek or Claude and choose Save excerpt, or click a bookmark next to a block.');
     $('reset').hidden = !noMatch;
     empty.querySelector('a').hidden = noMatch;
   }
@@ -341,7 +369,7 @@
     $('index').textContent = (index+1)+' / '+results.length;
     $('prev').disabled = index === 0;
     $('next').disabled = index === results.length-1;
-    $('metadata').textContent = time(note,true)+'  ·  '+note.source.name;
+    $('metadata').replaceChildren(platformIcon(note.source.platform),note.source.name+'  ·  '+time(note,true));
     if (!keepContent) {
       $('full').replaceChildren();
       content($('full'),note,query,true);
@@ -385,6 +413,7 @@
       tr('删除选中的 '+notes.length+' 条摘记？','Delete '+noteCount(notes.length)+'?');
     $('deleteScope').textContent = (sources === 1 ? notes[0].source.name : tr('来自 '+sources+' 个对话','From '+sources+' chats'))+
       (outside ? tr('（含当前筛选外的 '+outside+' 条）',' (including '+outside+' outside the current filter)') : '');
+    if (sources === 1) $('deleteScope').prepend(platformIcon(notes[0].source.platform));
     $('deletePreview').hidden = !single;
     if (single) marked($('deletePreview'),notes[0].body.replace(/\s+/g,' '),'',90);
     $('deleteError').hidden = true;

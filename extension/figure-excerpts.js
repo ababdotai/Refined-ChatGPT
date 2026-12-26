@@ -1,6 +1,7 @@
 // 整块摘记共用定位、工具栏和保存逻辑。缩略图只在用户点击时从已渲染的内容生成。
 (() => {
   'use strict';
+  const sites = globalThis.RefinedChatGPTPlatforms;
   const {t} = globalThis.RefinedChatGPTI18n;
   const {prompt,assistant,nonBody,isStreaming,viewport} = globalThis.RefinedChatGPTMessages;
   const {chartSelector,chartOptions,chartVisual,diagramLabels,pendingMermaid} = globalThis.RefinedChatGPTCopy;
@@ -87,6 +88,15 @@
     return results.values();
   }
 
+  const tableInstances=new WeakMap();
+  // 同一回答可在多张表之间切换 hidden。只要原表还在该回答内，它仍独占已匹配的 UID。
+  // 弱引用不保留已卸载的表。整轮重绘及真正替换节点仍可走原有的恢复流程。
+  const boundTables=new WeakMap();
+  function bindTable(item,uid) {
+    if (item.kind!=='table' || !uid) return;
+    if (!boundTables.has(item.root)) boundTables.set(item.root,new Map());
+    boundTables.get(item.root).set(uid,new WeakRef(item.node));
+  }
   function figures(threadNodes,position,kinds,rows) {
     const items = [...panels(threadNodes,!!position)];
     if (!position) return items;
@@ -99,7 +109,7 @@
       if (item.block && rows && !rows.some(row => row.kind === kind && sameReply(row,target))) continue;
       const snapshot = item.block && blocks.snapshot(item);
       if (item.block && !snapshot) continue;
-      if (!counts.has(root)) counts.set(root,{diagrams:0,pending:0,offsets:new Map()});
+      if (!counts.has(root)) counts.set(root,{diagrams:0,pending:0,offsets:new Map(),tables:new Map()});
       const group = counts.get(root);
       item.target = target;
       if (kind === 'diagram') {
@@ -123,6 +133,18 @@
         target.text = t(kind+'Label') + (caption ? ' · '+caption.slice(0,500) : '');
       }
       const name = kind + target.signature;
+      if (kind==='table') {
+        // 相同表格卸载后剩余表格会重新编号。重复出现时记住各自的节点身份，
+        // 无法确认重建后的同表属于哪条摘记时，不允许按序号删除。
+        const first=group.tables.get(name);
+        if (first) {
+          for (const entry of [first,item]) {
+            if (!tableInstances.has(entry.node)) tableInstances.set(entry.node,crypto.randomUUID());
+            entry.target.tableInstance=tableInstances.get(entry.node);
+          }
+        } else group.tables.set(name,item);
+        if (tableInstances.has(node)) target.tableInstance=tableInstances.get(node);
+      }
       target.offset = group.offsets.get(name) || 0;
       group.offsets.set(name,target.offset + 1);
       if (target.text === t(kind+'Label')) target.text += ' '+((item.index ?? target.offset)+1);
@@ -131,6 +153,7 @@
   }
 
   function sameReply(row,target) {
+    if (sites.adapter) return globalThis.RefinedChatGPTMessages.sameOwner(row,target);
     if (row.id && target.id) return row.id === target.id;
     if (row.chapter?.id && target.chapter?.id) return row.chapter.id === target.chapter.id;
     if (row.hint) return row.hint === target.hint;
@@ -140,10 +163,23 @@
 
   // 按钮状态、删除与跳转共用唯一匹配。图表序号包含占位块，内容签名只在原图挂载后核对。
   function match(row,items) {
+    const item=findMatch(row,items);
+    if (item) bindTable(item,row.uid);
+    return item;
+  }
+  function findMatch(row,items) {
     let nearest, distance = Infinity;
     for (const item of items) {
       const {target,pending,pendingBefore = 0} = item;
       if (!target || row.kind !== target.kind || !sameReply(row,target)) continue;
+      if (row.kind==='table') {
+        const original=boundTables.get(item.root)?.get(row.uid)?.deref();
+        if (original && original!==item.node && item.root.contains(original)) continue;
+      }
+      if (row.tableInstance || target.tableInstance) {
+        if (row.tableInstance!==target.tableInstance) continue;
+        if (row.signature===target.signature) return item;
+      }
       // 生成中保存的表格或代码只保留点击时的快照。后续追加内容仍能回跳，改写已有内容则不猜测。
       if (row.streamIndex != null) {
         if (row.streamIndex !== item.index) continue;
@@ -175,10 +211,10 @@
 
   globalThis.RefinedChatGPTFigures = function({identity,scrollParent,origin,chapterFor,icon,current,write,remove,threadNodes,scope,signal}) {
     const mounted = new Map();
-    function position({root,node}) {
+    function position({root,node,kind}) {
       const container = scrollParent(root);
       const top = Math.round(node.getBoundingClientRect().top + container.scrollTop - origin(container));
-      return {...identity(root),answer:true,top,chapter:chapterFor(root)};
+      return {...identity(root),answer:true,top,chapter:chapterFor(root,kind==='table')};
     }
     function locate(row) {
       const item = match(row,figures(threadNodes,position,new Set([row.kind]),[row]));
@@ -238,7 +274,7 @@
 
     async function toggle(button,node) {
       const session = current();
-      if (!session || session.path !== location.pathname || button.ariaBusy === 'true') return;
+      if (!session || session.path !== sites.session() || button.ariaBusy === 'true') return;
       const items = figures(threadNodes,position,new Set([button.dataset.figureKind]));
       const item = items.find(entry => entry.node === node && !entry.pending);
       if (!item) return;
@@ -256,8 +292,9 @@
           let preview;
           if (item.kind === 'formula') preview = await raster.formula(node,true,{thumbnail:true}).catch(() => null);
           else if (!item.block || item.kind === 'chart') preview = await raster.diagram(node,{thumbnail:true}).catch(() => null);
-          if (session !== current() || session.path !== location.pathname) return;
+          if (session !== current() || session.path !== sites.session()) return;
           const row = {uid:crypto.randomUUID(),...item.target};
+          bindTable(item,row.uid);
           if (['table','code'].includes(row.kind) && isStreaming(item.root)) row.streamIndex = item.index;
           if (preview !== undefined) row.preview = preview;
           await write(rows => rows.some(selected) ? rows : [row,...rows]);
@@ -308,9 +345,11 @@
         let before = item.block ? blocks.toolbar(item) : nativeButton(panel,kind);
         if (before) {
           // 单个原生按钮可能包在提示气泡容器中。保留原生按钮及其事件。
-          while (before.parentElement !== panel && before.parentElement.childElementCount === 1 &&
+          while (before.parentElement !== panel && !before.parentElement.matches(blocks.nativeTools || ':not(*)') &&
+            before.parentElement.childElementCount === 1 &&
             !/flex|grid/.test(getComputedStyle(before.parentElement).display)) before = before.parentElement;
           node.removeAttribute('data-refined-figure-anchor');
+          if (sites.adapter) button.dataset.nativeBlock='';
           button.setAttribute(marker,'inline');
           if (button.nextElementSibling !== before) before.before(button);
         } else {
@@ -330,7 +369,7 @@
       }
       // 宿主克隆旧工具栏时也会复制书签的外观，但新节点上没有点击处理器。
       const live = new Set(mounted.values());
-      for (const button of threadNodes('['+marker+']')) if (!live.has(button)) button.remove();
+      for (const button of (sites.adapter ? scope.querySelectorAll('['+marker+']') : threadNodes('['+marker+']'))) if (!live.has(button)) button.remove();
       if (owner && !live.has(owner)) dismissTip();
     }
 
@@ -342,9 +381,22 @@
         // characterData 也会收到注释变化，跳过该条，继续处理同批正文更新。
         if (target?.nodeType !== Node.ELEMENT_NODE) return false;
         if (target.closest('['+marker+']')) return false;
+        if (sites.adapter && (target.closest('[data-refined-chatgpt-excerpt]') ||
+            (record.type==='childList' && [...record.addedNodes,...record.removedNodes]
+              .every(el=>el.hasAttribute?.('data-refined-chatgpt-excerpt'))))) return false;
+        if (blocks.nativeTools && target.closest(assistant)) {
+          if (record.type==='childList' && [...record.addedNodes,...record.removedNodes].every(el=>el.hasAttribute?.(marker)) &&
+              ![...record.removedNodes].some(el=>!el.isConnected)) return false;
+          if (record.type!=='characterData' && (target.closest(blocks.nativeTools) ||
+              [...record.addedNodes,...record.removedNodes].some(el=>el.nodeType===1 &&
+                (el.matches(blocks.nativeTools) || el.querySelector(blocks.nativeTools+',['+marker+']'))))) return true;
+        }
         if (record.type === 'attributes') return target.matches(candidates) || target.closest(chart) || target.querySelector(candidates);
         const changed = [...record.addedNodes,...record.removedNodes];
         if (changed.length && changed.every(el => el.hasAttribute?.(marker))) return false;
+        // 复用回答时表格本身可以完全不动。正文其他部分也参与无 ID 书签的归属判断。
+        if (sites.adapter && current()?.rows.some(row=>row.kind && row.chapter?.reply) &&
+            target.closest(assistant)) contentChanged=true;
         if (changed.some(el => el.nodeType === Node.ELEMENT_NODE &&
           (el.matches(candidates) || el.querySelector(candidates)))) return true;
         if (target.closest(chart+',[data-block-actions],[data-code-block-controls]')) return true;
@@ -364,8 +416,8 @@
     });
     changes.observe(scope,{subtree:true,childList:true,characterData:true,attributeFilter:['src','alt','hidden','aria-hidden','aria-label',
       'data-math-display','data-math-source','data-code-block','data-markdown-table','href','download','data-file-id',
-      'data-message-id','data-turn-key','data-message-author-role','data-turn-response','data-mermaid-render-status',
-      'data-chatgpt-mermaid-preview','data-markdown-copy-text','data-generated-image','data-image-gen']});
+      'data-message-id','data-turn-key','data-message-author-role',...(sites.adapter?['data-chrome','role','title']:[]),'data-turn-response','data-mermaid-render-status',
+      'data-chatgpt-mermaid-preview','data-markdown-copy-text','data-generated-image','data-image-gen',...globalThis.RefinedChatGPTMessages.attributes]});
     scope.addEventListener('load',e => {
       if (e.target instanceof HTMLImageElement && e.target.closest(assistant) &&
           (e.target.closest(chart) || generated(e.target))) refresh();

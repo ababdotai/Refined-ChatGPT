@@ -67,6 +67,7 @@
     searchExcerpts: ['搜索提问或摘记', 'Search prompts or excerpts'],
     noExcerpts: ['没有匹配的摘记', 'No matching excerpts'],
     excerptMissing: ['原文未加载或已变更，摘记仍保留', 'The original text is unavailable or has changed. Your excerpt is still saved.'],
+    excerptPending: ['暂未定位原文。请滚动到原文附近再试，摘记仍保留。', 'Passage not located yet. Scroll near it and try again. Your excerpt is still saved.'],
     removeExcerpt: ['删除摘记', 'Remove excerpt'],
     removedExcerpt: ['已删除', 'Removed'],
     confirmRemoval: ['再次点击确认删除', 'Click again to remove'],

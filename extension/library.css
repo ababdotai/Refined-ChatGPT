@@ -64,7 +64,12 @@ mark { color:inherit; background:light-dark(#ffe599,#765806); border-radius:3px 
 #chatQuery { width:100%; border-radius:8px; padding:6px 9px; background:var(--surface); border:1px solid var(--line); margin:4px 0 9px }
 #chats { margin-inline:-6px }
 #chats .nav-row { font-size:13px; height:36px; gap:9px; font-weight:450 }
-#chats svg { width:16px; color:var(--muted) }
+.platform-icon { width:16px; height:16px; flex:none; pointer-events:none }
+@media (prefers-color-scheme:dark) {
+  .platform-icon:is([src="icons/chatgpt.svg"],[src="icons/kimi.svg"]) { filter:invert(1) }
+  .platform-icon[src="icons/deepseek.svg"] { filter:brightness(1.35) }
+}
+#metadata .platform-icon,#deleteScope .platform-icon { margin-right:7px; vertical-align:-3px }
 .no-chat { font-size:13px; color:var(--muted); padding:12px }
 .local { border-top:1px solid var(--line); color:var(--muted); display:flex; align-items:center; gap:9px; font-size:12px; padding:17px 25px }
 .local svg { width:16px }
@@ -94,6 +99,9 @@ kbd { flex:none; font-family:inherit; font-size:12px; border:1px solid var(--lin
 .modes { background:var(--hover); padding:4px; gap:2px }
 .modes .icon { width:36px; height:34px; border-radius:9px; color:var(--muted) }
 .modes [aria-pressed=true],.modes [aria-pressed=true]:enabled:hover { background:var(--surface); color:var(--text); box-shadow:0 1px 3px #0001,0 0 1px #0002 }
+#platforms { display:flex; flex-wrap:wrap; gap:8px; margin:-6px 0 18px }
+#platforms button { border:1px solid var(--line); font-size:13px; font-weight:500; padding:6px 11px; color:var(--sub) }
+#platforms button[aria-pressed=true] { border-color:var(--ring); background:var(--active); color:var(--accent) }
 #applied { flex-wrap:wrap; margin-bottom:16px; gap:6px }
 .chip { color:var(--accent); background:var(--active); padding:5px 11px; border-radius:20px; font-size:13px; max-width:min(100%,320px) }
 .chip svg { width:14px; height:14px }
@@ -129,7 +137,6 @@ kbd { flex:none; font-family:inherit; font-size:12px; border:1px solid var(--lin
 .preview p span,#full p span { border-radius:3px; box-decoration-break:clone; -webkit-box-decoration-break:clone }
 .card-bottom { min-height:40px; padding-top:6px; border-top:1px solid var(--line); flex:none; gap:2px }
 .origin { margin-right:auto; gap:7px; font-size:12px; color:var(--muted); padding-right:8px }
-.origin svg { width:15px; height:15px }
 .card-bottom button { width:29px; height:29px; z-index:2; color:var(--muted) }
 .card-bottom .icon:last-child { margin-right:-6px }
 .card-bottom button svg { width:16px; height:16px }
@@ -237,6 +244,8 @@ dialog[open],#download { display:flex; flex-direction:column; min-height:0 }
   h1 { font-size:21px; line-height:1.24 }
   .action { padding:0 11px; gap:5px; font-size:13px; min-height:36px }
   .tools { flex-wrap:wrap; gap:10px; padding:19px 0 14px }
+  #platforms { margin:0 0 14px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #platforms button { padding:7px 9px }
   .search { flex-basis:100% }
   .sort { margin-right:auto; height:36px }
   .sort::after { top:12px }

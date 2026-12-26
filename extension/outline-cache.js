@@ -4,24 +4,16 @@
   const {storage,incognito} = globalThis.RefinedChatGPTContext;
   const limit = 160;
   function keyFor(url,sideTab) {
-    if (!storage || incognito ||
-        new URLSearchParams(url.search).get('temporary-chat') === 'true') return null;
-    // 侧聊沿用主栏 URL。只有明确的会话标识才持久化，普通面板编号不能作为话题键。
-    if (sideTab !== undefined) {
-      const id = sideTab.match(/^sidechat:(?:[\w-]+:)*([\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})$/i)?.[1];
-      return id ? 'outline:v1:side:' + id : null;
-    }
-    const id = url.pathname.match(/\/c\/([\w-]+)\/?$/)?.[1];
-    return id ? 'outline:v1:' + id : null;
+    return !storage || incognito ? null : globalThis.RefinedChatGPTPlatforms.keyFor(url,sideTab);
   }
 
   const token = value => typeof value === 'string' && value.length <= 256 ? value : undefined;
   function entries(items) {
     const rows = [];
-    for (const {id,hint,order,top,text,clipped} of items) {
+    for (const {id,hint,order,top,text,clipped,anchor} of items) {
       if (!text || typeof text !== 'string' || !Number.isFinite(top)) continue;
       const preview = text.slice(0, limit).replace(/[\uD800-\uDBFF]$/, '');
-      rows.push({id:token(id), hint:token(hint), order:token(order), top:Math.round(top),
+      rows.push({id:token(id), hint:token(hint), order:token(order), anchor:token(anchor), top:Math.round(top),
         text:preview, clipped:clipped === true || preview.length < text.length});
     }
     return rows;
@@ -60,11 +52,19 @@
     function cancel() {
       clearTimeout(timer);
       pending = null;
+      state.verifying = false;
     }
     async function flush() {
       if (!pending) return;
       const rows = pending;
+      const verify=state.verifying;
       cancel();
+      if (verify) {
+        if (closed || keyFor(location)!==key) return;
+        notify();
+      }
+      // 标志可能晚于正文出现，甚至早于下一次动画帧。定时、切页和关闭都要复核。
+      if (globalThis.RefinedChatGPTPlatforms.isPrivate()) return;
       const json = JSON.stringify(rows);
       if (json === last) return;
       last = json;
@@ -80,12 +80,18 @@
         if (!closed) notify();
       }
     }
-    function update(items) {
+    function update(items,verify=false) {
       if (closed || state.loading || state.switching || state.disabled || state.failed) return;
       const rows = entries(items);
       if (!rows.length) return;
       // 连续补全时合并写入，切换话题及离开页面前立即保存。
-      if (!pending) timer = setTimeout(flush, 300);
+      // 只有一个旧提问作参照时，正常追加与切页可能同形。多等一个保存周期，
+      // 仍在原地址才提交，不能在会话切换时把这个待写批次冲入旧键。
+      if (verify) {
+        clearTimeout(timer);
+        state.verifying=true;
+        timer=setTimeout(flush,600);
+      } else if (!pending) timer = setTimeout(flush, 300);
       pending = rows;
     }
 
@@ -97,7 +103,7 @@
       try {
         // 暂停只保留已写入的快照。恢复时先交给目录合并，避免用当前视口覆盖旧记录。
         const rows = mode === 'clear' ? [] : readRows(await storage.get(key));
-        if (closed || revision !== start) return;
+        if (closed || revision !== start || globalThis.RefinedChatGPTPlatforms.isPrivate()) return;
         const value = mode === 'enable' ? {rows:rows.length ? rows : entries(items)}
           : rows.length ? {disabled:true, rows} : {disabled:true};
         await storage.set({[key]:value});

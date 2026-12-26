@@ -1,16 +1,21 @@
-(() => {
+(function startCopy() {
   'use strict';
+  if (!document.body) return globalThis.RefinedChatGPTContext.whenBody(startCopy);
   const {scope, formulaAt, convert, write, CopyError} = globalThis.RefinedChatGPTCopy;
   const i18n = globalThis.RefinedChatGPTI18n;
   const {t} = i18n;
   const legacy = '[data-message-author-role="assistant"]';
   const response = '[data-chatgpt-assistant-response]';
   const body = '[data-response-body]';
-  const answer = legacy + ',' + response + ' ' + body;
+  const sites = globalThis.RefinedChatGPTPlatforms;
+  const messages = globalThis.RefinedChatGPTMessages;
+  const native = globalThis.RefinedChatGPTNative;
+  const answer = sites.adapter ? messages.assistant : legacy + ',' + response + ' ' + body;
   const answerOutline = globalThis.RefinedChatGPTAnswerOutline;
   const {scrollParent,viewport} = globalThis.RefinedChatGPTMessages;
   const turn = '[data-talvt-turn-state],[data-testid^="conversation-turn-"],[data-turn="assistant"]';
-  const containerOf = node => node.closest(turn) || node.closest('[data-turn-key],[data-virtualized-turn],article,section');
+  const containerOf = node => sites.adapter ? null :
+    node.closest(turn) || node.closest('[data-turn-key],[data-virtualized-turn],article,section');
   const nativeAction = 'button[data-testid="copy-turn-action-button"],button[data-testid="good-response-turn-action-button"],button[data-testid="bad-response-turn-action-button"]';
   // 以正文节点为键。虚拟滚动复用操作行时必须解除旧正文的绑定。
   const tools = new Map();
@@ -39,8 +44,13 @@
     }).catch(() => {});
   }
 
-  function isAnswer(node) {
+  function isAnswer(node,scoped = false) {
+    if (sites.adapter) return node.matches(answer) && !node.parentElement?.closest(answer) &&
+      !node.closest(messages.prompt) && (scoped || messages.inThread(node)) && !messages.isStreaming(node) &&
+      (sites.key === 'claude' ? messages.visibleBox(node) :
+        node.getClientRects().length > 0 || getComputedStyle(node).display === 'contents');
     if (!node.matches(answer) || node.closest('[data-message-author-role="user"]')) return false;
+    if (!node.closest(messages.sideChat+','+messages.rightPane) && !messages.currentMessage(node)) return false;
     // 同一条消息同时带有两代标记时，优先选择明确的正文边界。
     return node.matches(body) || !node.closest(response)?.querySelector(body) &&
       !node.querySelector(response + ' ' + body);
@@ -177,6 +187,11 @@
       :host([data-compact]) .main{padding-inline:5px;font-size:12px}
       :host([data-compact]) .extra,:host([data-tiny]) .short{display:none}
       :host([data-tiny]) .tiny{display:inline}
+      :host([data-inline]){align-self:center;vertical-align:middle}
+      :host([data-tight]) .logo{width:16px;height:16px;margin-right:2px}
+      :host([data-tight]) .main{padding-inline:3px}
+      :host([data-tight]) .markdown{margin-right:4px}
+      :host([data-tight]) .options{padding-right:6px}
     `;
     const menu = document.createElement('div');
     menu.className = 'menu';
@@ -204,7 +219,11 @@
 
     async function copy(mode, target = reply) {
       if (!reply.isConnected || !isAnswer(reply)) return;
+      if (native && mode!=='tex' && host.hasAttribute('data-inline') && native.nativeRow(reply)!==host.parentElement) return;
+      const page = sites.session();
+      const messageId = messages.identity(reply).id;
       if (busy) return notify(t('busy'));
+      const unchanged = !messageId && messages.copyGuard(reply);
       busy = true;
       let output;
       try {
@@ -213,9 +232,11 @@
         }
         const range = mode === 'tex' ? null : scope(reply);
         if (menu.matches(':popover-open')) menu.hidePopover();
-        const mermaid = globalThis.RefinedChatGPTMermaid;
+        const mermaid = !sites.adapter && globalThis.RefinedChatGPTMermaid;
         output = await convert(target, {mode, range, readSource: mermaid?.read, loadPreviews: mermaid?.loadPreviews});
-        if (!reply.isConnected || !isAnswer(reply)) throw new CopyError(t('replyChanged'));
+        if (page !== sites.session() || !reply.isConnected || !isAnswer(reply) ||
+            messageId !== messages.identity(reply).id ||
+            (unchanged && !unchanged(output.restoreFailed))) throw new CopyError(t('replyChanged'));
         const kind = await write(output);
         notify(report(output, kind));
       } catch (error) {
@@ -337,12 +358,89 @@
     reply.addEventListener('pointerover', onHover);
     // 两栏共用同一个窗口宽度，按钮的文案长度取决于所在回答的实际宽度。
     replyResize.observe(reply);
-    return {host, syncMode, fit(width) {
-      host.toggleAttribute('data-compact',width>0 && width<540);
-      host.toggleAttribute('data-tiny',width>0 && width<400);
+    // 首次观察每条回答也会触发尺寸通知。仅重排受影响的操作行，不重扫会话。
+    const rowResize = native && new ResizeObserver(() => {
+      if (reply.isConnected && observed?.isConnected) place(observed);
+    });
+    let observed;
+    const nativeWidths=new WeakMap();
+    function place(row) {
+      if (row !== observed) {
+        rowResize.disconnect();
+        observed=row;
+        if (row) {
+          rowResize.observe(row);
+          rowResize.observe(row.parentElement);
+        }
+      }
+      let inline=false;
+      if (row) {
+        // 按第一行的实际余量选用 GPT 的完整、短文案和 MD 三档按钮。
+        const box=row.getBoundingClientRect(), parent=row.parentElement.getBoundingClientRect();
+        const css=getComputedStyle(row);
+        const gap=parseFloat(css.columnGap)||0;
+        // DeepSeek 末尾的空 flex 项会让出空间。只让它自然收缩，不改宿主样式。
+        const spacer=el=>sites.key==='deepseek' && el && !el.childElementCount &&
+          !el.textContent.trim() && !el.matches('button,a,[role],[tabindex]') &&
+          parseFloat(getComputedStyle(el).flexGrow)>0;
+        const following=row.nextElementSibling;
+        const next=following && following!==host && !spacer(following) && following.getBoundingClientRect();
+        const end=Math.min(innerWidth,parent.right,
+          next && next.left>box.left && next.top<box.bottom ? next.left-gap : parent.right,
+          css.overflowX!=='visible' ? box.right : parent.right);
+        const siblings=[...row.children].filter(el=>el!==host && el.offsetWidth && getComputedStyle(el).position!=='absolute');
+        const last=row.lastElementChild===host ? host.previousElementSibling : row.lastElementChild;
+        const fill=spacer(last) ? last : null;
+        const used=siblings.reduce((sum,el)=>sum+(el===fill ? 0 : el.offsetWidth)+gap,0);
+        const room=end-box.left-used-parseFloat(css.paddingInlineStart)-parseFloat(css.paddingInlineEnd);
+        inline=room>=100;
+        if (inline) {
+          const buttons=siblings.filter(el=>el.matches('button,[role=button],.ds-icon-button,.icon-button') ||
+            el.querySelector('button,[role=button],.ds-icon-button,.icon-button'));
+          for (const el of buttons) {
+            if (host.parentElement!==row || !nativeWidths.has(el)) nativeWidths.set(el,el.offsetWidth);
+          }
+          host.toggleAttribute('data-inline',true);
+          if (host.parentElement!==row || (sites.key==='deepseek' && host.nextElementSibling!==fill)) row.insertBefore(host,fill);
+          // 宿主可能有固定宽度、换行或 flex 收缩。核对放入后的实际布局。
+          const fits=()=>{
+            const r=host.getBoundingClientRect(), b=row.getBoundingClientRect();
+            return r.width>0 && r.left>=Math.max(0,b.left)-1 && r.right<=Math.min(end,b.right)+1 &&
+              buttons.every(el=>{
+                const p=el.getBoundingClientRect();
+                return el.offsetWidth>=nativeWidths.get(el)-1 && (p.right<=r.left+1 || p.left>=r.right-1) &&
+                  Math.abs(p.top+p.bottom-r.top-r.bottom)<12;
+              });
+          };
+          inline=[0,1,2,3].some(level=>{
+            host.toggleAttribute('data-compact',level>=1);
+            host.toggleAttribute('data-tiny',level>=2);
+            host.toggleAttribute('data-tight',level===3);
+            return fits();
+          });
+        }
+      }
+      if (!inline) {
+        host.removeAttribute('data-inline');
+        host.removeAttribute('data-tight');
+        fit(reply.clientWidth);
+        const anchor=row && sites.key==='deepseek' ? row : reply;
+        if (anchor.nextElementSibling!==host) anchor.after(host);
+      }
+      if (menu.matches(':popover-open')) positionMenu();
+    }
+    function fit(width) {
+      if (!host.hasAttribute('data-inline')) {
+        host.toggleAttribute('data-compact',width>0 && width<540);
+        host.toggleAttribute('data-tiny',width>0 && width<400);
+      }
       if (menu.matches(':popover-open')) positionMenu();
       if (status.matches(':popover-open')) positionStatus();
+    }
+    return {host, syncMode, place, fit, reposition() {
+      if (menu.matches(':popover-open')) positionMenu();
     }, dispose() {
+      rowResize?.disconnect();
       replyResize.unobserve(reply);
       clearTimeout(timer);
       reply.removeEventListener('pointerover', onHover);
@@ -371,9 +469,13 @@
     return null;
   }
 
+  const layout = messages.layoutRetry(routeChanged);
   function reconcile() {
     frame = 0;
-    const current = new Set(Array.from(document.querySelectorAll(answer)).filter(isAnswer));
+    const candidates = sites.adapter ? messages.threadNodes(answer) : Array.from(document.querySelectorAll(answer));
+    layout?.reset();
+    if (layout) for (const node of candidates) layout.watch(node);
+    const current = new Set(candidates.filter(node => isAnswer(node,true)));
     // 流式正文可以早于可复制的回答出现，目录独立识别，复制仍只绑定正式正文。
     answerOutline?.update();
     for (const [reply, tool] of tools) {
@@ -381,8 +483,17 @@
       tools.delete(reply);
       tool.dispose();
     }
+    if (sites.adapter) {
+      const live = new Set([...tools.values()].map(tool => tool.host));
+      for (const host of document.querySelectorAll('[data-refined-chatgpt-copy]')) if (!live.has(host)) host.remove();
+    }
     const groups = new Map();
     for (const reply of current) {
+      if (native) {
+        if (!tools.has(reply)) tools.set(reply,makeTools(reply));
+        tools.get(reply).place(native.nativeRow(reply));
+        continue;
+      }
       const container = containerOf(reply);
       if (!groups.has(container)) groups.set(container, []);
       groups.get(container).push(reply);
@@ -404,9 +515,17 @@
 
   // 仅在消息边界或操作行有结构变化时合并检查，忽略流式文字和扩展自己的插入。
   let frame = 0;
-  const marker = [legacy, response, body, '[data-markdown-copy]', nativeAction, answerOutline?.selector].filter(Boolean).join(',');
+  const marker = [answer,legacy,response,body,'[data-markdown-copy]',nativeAction,answerOutline?.selector,
+    sites.key === 'claude' && messages.live,native?.marker].filter(Boolean).join(',');
   function relevant(record) {
-    if (record.type === 'attributes') return true;
+    if (record.type === 'characterData') return messages.waiting(record.target);
+    if (record.type === 'childList' && messages.waiting(record.target)) return true;
+    if (record.type === 'attributes') {
+      if (!sites.adapter) return true;
+      if (record.target.closest('[data-refined-chatgpt-figure],[data-refined-chatgpt-excerpt],[data-refined-chatgpt-copy]')) return false;
+      return record.target.matches(marker) || record.target.querySelector(marker) ||
+        record.target.closest(answer) || tools.has(record.target);
+    }
     if (record.target.closest?.('[data-thread-floating-chat-actions]')) return true;
     for (const node of [...record.addedNodes, ...record.removedNodes]) {
       if (node.nodeType !== Node.ELEMENT_NODE) continue;
@@ -423,13 +542,33 @@
     if (!frame && records.some(relevant)) frame = requestAnimationFrame(reconcile);
   });
   watcher.observe(document.documentElement, {
-    childList: true, subtree: true,
+    childList: true, characterData:true, subtree: true,
     attributeFilter: ['data-message-author-role','data-chatgpt-assistant-response','data-response-body',
       'data-talvt-turn-state','data-turn-key','data-virtualized-turn','data-turn','data-testid','data-markdown-copy',
       'data-turn-response','data-final-response','data-markdown-animated','data-is-streaming','data-streaming',
       'data-turn-transcript','data-markdown-text-style','data-transcript-key','data-history-section','data-turn-section',
-      'data-work-side-chat','data-tab-id','data-thread-floating-chat-actions','data-control-group','data-app-shell-active-page']
+      'data-work-side-chat','data-tab-id','data-thread-floating-chat-actions','data-control-group','data-app-shell-active-page',
+      'data-message-id',...(native ? ['aria-label','title','role','data-cds'] : []),...messages.attributes]
   });
+  function routeChanged() {
+    if (!frame) frame = requestAnimationFrame(reconcile);
+  }
+  window.navigation?.addEventListener('currententrychange',routeChanged);
+  window.addEventListener('popstate',routeChanged);
+  window.addEventListener('pageshow',routeChanged);
+  if (native) {
+    window.addEventListener('resize',routeChanged);
+    // 仅由 :hover / :focus-within 显示的工具栏不一定有 DOM 变更。
+    for (const type of ['pointerover','focusin']) document.addEventListener(type,event=>{
+      const turn=event.target.closest?.(native.turn);
+      if (!turn || turn.contains(event.relatedTarget)) return;
+      const reply=tools.has(turn) ? turn : turn.querySelector(answer);
+      if (reply && tools.has(reply)) tools.get(reply).place(native.nativeRow(reply));
+    });
+    window.addEventListener('scroll',() => {
+      for (const tool of tools.values()) tool.reposition();
+    },{capture:true,passive:true});
+  }
   // 仅重建扩展自己的控件，保留页面原文、选区和用户选择的复制方式。
   let mountedLocale = i18n.locale;
   window.addEventListener('languagechange', () => {

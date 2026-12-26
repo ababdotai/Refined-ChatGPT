@@ -5,6 +5,10 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {strict as assert} from 'node:assert';
 import {once} from 'node:events';
+import {fileURLToPath} from 'node:url';
+import {checkUnpacked,fulfill,attachTab} from './unpacked.mjs';
+import {checkEdges} from './edges.mjs';
+import {checkPlatforms} from './platforms.mjs';
 import {checkTurns} from './turns.mjs';
 import {checkOutline} from './outline.mjs';
 import {checkAnswerOutline} from './answer-outline.mjs';
@@ -14,9 +18,12 @@ import {checkLibrary} from './library.mjs';
 
 const manifest = JSON.parse(readFileSync(new URL('../extension/manifest.json', import.meta.url)));
 assert.equal(manifest.manifest_version, 3);
-const sites = ['https://chatgpt.com/*', 'https://chat.openai.com/*'];
-assert.equal(manifest.content_scripts.length,2);
-assert.deepEqual(manifest.content_scripts[0].matches,sites);
+const sites = ['https://chatgpt.com/*', 'https://chat.openai.com/*', 'https://www.kimi.com/*', 'https://chat.deepseek.com/*', 'https://claude.ai/*'];
+assert.equal(manifest.content_scripts.length,3);
+const [standard,,claude]=manifest.content_scripts;
+assert.deepEqual(standard.matches,sites.slice(0,-1));
+assert.deepEqual(claude,{...standard,matches:['https://claude.ai/*'],run_at:'document_start'});
+assert.deepEqual([...standard.matches,...claude.matches],sites);
 assert.deepEqual(manifest.content_scripts[1],{
   matches:sites, js:['search-input.js'], run_at:'document_start', all_frames:false
 });
@@ -24,7 +31,7 @@ assert.deepEqual(manifest.permissions,['storage']);
 assert.deepEqual(manifest.content_scripts[0].css,['excerpts.css']);
 assert.ok(manifest.content_scripts[0].js.includes('excerpts.js'));
 assert.deepEqual(manifest.web_accessible_resources,[{
-  resources:[manifest.icons['48']], matches:manifest.content_scripts[0].matches
+  resources:[manifest.icons['48']], matches:sites
 }]);
 assert.ok(!manifest.host_permissions && !manifest.externally_connectable);
 assert.deepEqual(manifest.background,{service_worker:'library-worker.js'});
@@ -49,10 +56,13 @@ for (const size of [16,32,48,128]) {
   assert.equal(png.readUInt32BE(16),size);
   assert.equal(png.readUInt32BE(20),size);
 }
+const unpacked = process.argv.includes('--mv3');
+const extension = fileURLToPath(new URL('../extension',import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'refined-chatgpt-'));
 const browser = spawn(process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   ['--headless=new', '--remote-debugging-pipe', '--user-data-dir=' + dir,
-    '--disable-extensions', '--disable-background-networking', '--disable-component-update',
+    ...(unpacked ? ['--disable-extensions-except='+extension,'--load-extension='+extension] : ['--disable-extensions']),
+    '--no-proxy-server','--disable-background-networking', '--disable-component-update',
     '--disable-sync', '--no-first-run', '--no-default-browser-check', '--use-mock-keychain',
     '--host-resolver-rules=MAP * ~NOTFOUND', 'about:blank'],
   {stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe']});
@@ -69,14 +79,18 @@ browser.stdio[4].setEncoding('utf8').on('data', chunk => {
     if (msg.id) {
       waiting.get(msg.id)?.(msg);
       waiting.delete(msg.id);
+    } else if (unpacked && msg.method === 'Fetch.requestPaused') {
+      fulfill((method,params)=>send(method,params,msg.sessionId),msg.params).catch(error=>unexpected.push(error.message));
+    } else if (unpacked && msg.method === 'Target.attachedToTarget' && msg.params.waitingForDebugger) {
+      attachTab(send,msg.params).catch(error=>unexpected.push(error.message));
     } else if (msg.method === 'Runtime.exceptionThrown') {
       unexpected.push(msg.params.exceptionDetails.exception?.description || 'page error');
-    } else if (msg.method === 'Network.requestWillBeSent' && !/^(data|file|about):/.test(msg.params.request.url)) {
+    } else if (!unpacked && msg.method === 'Network.requestWillBeSent' && !/^(data|file|about):/.test(msg.params.request.url)) {
       unexpected.push('unexpected request');
     }
   }
 });
-function send(method, params = {}) {
+function send(method, params = {},target=sessionId) {
   return new Promise((resolve, reject) => {
     const id = ++seq;
     const timer = setTimeout(() => reject(Error(method + ' timed out ' + errors)), 15000);
@@ -85,7 +99,7 @@ function send(method, params = {}) {
       if (msg.error) reject(Error(msg.error.message));
       else resolve(msg.result);
     });
-    browser.stdio[3].write(JSON.stringify({id, method, params, sessionId}) + '\0');
+    browser.stdio[3].write(JSON.stringify({id, method, params, sessionId:target || undefined}) + '\0');
   });
 }
 async function evaluate(expression) {
@@ -138,6 +152,25 @@ try {
   ({sessionId} = await send('Target.attachToTarget', {targetId, flatten: true}));
   await send('Runtime.enable');
   await send('Network.enable');
+  if (unpacked) await checkUnpacked(send,evaluate);
+  else {
+    if (!process.argv.includes('--edges')) await checkPlatforms(send,evaluate,dir);
+    await checkEdges(send,evaluate,mkdtempSync(join(dir,'edges-')));
+  }
+  assert.deepEqual(unexpected, []);
+  if (!unpacked && !process.argv.includes('--platforms') && !process.argv.includes('--edges')) await checkExisting();
+} finally {
+  if (browser.pid && browser.exitCode === null && browser.signalCode === null) {
+    const closed = once(browser, 'exit');
+    browser.kill();
+    await closed;
+  }
+  // Chrome 退出后，子进程继承的管道仍可能让 Node 等待。只释放本次启动的本地端点。
+  for (const pipe of browser.stdio) pipe?.destroy();
+  rmSync(dir, {recursive: true, force: true, maxRetries: 3, retryDelay: 150});
+}
+
+async function checkExisting() {
   await send('Emulation.setDeviceMetricsOverride', {width:1220, height:840, deviceScaleFactor:1, mobile:false});
   await send('Page.navigate', {url: new URL('./index.html', import.meta.url).href});
   for (let i=0; i < 100 && !await evaluate('typeof runChecks === "function"'); i++) {
@@ -336,11 +369,4 @@ try {
   await checkLibrary(send,evaluate,dir);
   assert.deepEqual(unexpected, []);
   console.log(`全部通过，共 ${results.length} 项页面测试，另含清单检查、点击流程、新版结构隔离环境、回答目录、分栏对话、对话目录、本地缓存、摘记库和导出回归。`);
-} finally {
-  if (browser.pid && browser.exitCode === null) {
-    const closed = once(browser, 'exit');
-    browser.kill();
-    await closed;
-  }
-  rmSync(dir, {recursive: true, force: true, maxRetries: 3, retryDelay: 150});
 }

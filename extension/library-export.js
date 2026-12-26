@@ -65,7 +65,7 @@
   function json(notes,links) {
     return JSON.stringify({version:1,excerpts:notes.map(note => ({
       kind:note.kind,text:note.text,createdAt:iso(note),...note.ink,preview:note.preview || undefined,
-      source:links ? {id:note.source.id,side:note.source.side,title:note.source.title,url:note.url || null} : undefined
+      source:links ? {platform:note.source.platform,id:note.source.id,side:note.source.side,title:note.source.title,url:note.url || null} : undefined
     }))},null,2)+'\n';
   }
 

@@ -81,7 +81,7 @@ export async function checkCache(send, evaluate) {
     `);
     const css = readFileSync(new URL('../extension/excerpts.css',import.meta.url),'utf8');
     await run('document.head.appendChild(document.createElement("style")).textContent='+JSON.stringify(css));
-    for (const file of ['search-input.js','context.js','i18n.js','raster.js','convert.js','message-roots.js','outline-cache.js','excerpt-style.js','block-excerpts.js','figure-excerpts.js','excerpts.js','outline.js']) {
+    for (const file of ['search-input.js','platforms.js','context.js','i18n.js','raster.js','convert.js','message-roots.js','outline-cache.js','excerpt-style.js','block-excerpts.js','figure-excerpts.js','excerpts.js','outline.js']) {
       const code = readFileSync(new URL('../extension/'+file,import.meta.url),'utf8');
       await run('((location)=>{'+code+'\n})(route)');
     }

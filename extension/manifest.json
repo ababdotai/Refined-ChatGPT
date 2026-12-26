@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "__MSG_extensionName__",
   "default_locale": "en",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "__MSG_extensionDescription__",
   "permissions": ["storage"],
   "action": {"default_title": "__MSG_openLibrary__"},
@@ -11,7 +11,7 @@
   "web_accessible_resources": [
     {
       "resources": ["icons/icon-48.png"],
-      "matches": ["https://chatgpt.com/*", "https://chat.openai.com/*"]
+      "matches": ["https://chatgpt.com/*", "https://chat.openai.com/*", "https://www.kimi.com/*", "https://chat.deepseek.com/*", "https://claude.ai/*"]
     }
   ],
   "icons": {
@@ -22,15 +22,22 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://chatgpt.com/*", "https://chat.openai.com/*"],
-      "js": ["context.js", "i18n.js", "library-entry.js", "raster.js", "convert.js", "mermaid.js", "message-roots.js", "answer-outline.js", "content.js", "outline-cache.js", "excerpt-style.js", "block-excerpts.js", "figure-excerpts.js", "excerpts.js", "outline.js"],
+      "matches": ["https://chatgpt.com/*", "https://chat.openai.com/*", "https://www.kimi.com/*", "https://chat.deepseek.com/*"],
+      "js": ["platforms.js", "context.js", "i18n.js", "library-entry.js", "raster.js", "convert.js", "mermaid.js", "message-roots.js", "native-actions.js", "answer-outline.js", "content.js", "outline-cache.js", "excerpt-style.js", "block-excerpts.js", "figure-excerpts.js", "excerpts.js", "outline.js"],
       "css": ["excerpts.css"],
       "run_at": "document_idle",
       "all_frames": false
     },
     {
-      "matches": ["https://chatgpt.com/*", "https://chat.openai.com/*"],
+      "matches": ["https://chatgpt.com/*", "https://chat.openai.com/*", "https://www.kimi.com/*", "https://chat.deepseek.com/*", "https://claude.ai/*"],
       "js": ["search-input.js"],
+      "run_at": "document_start",
+      "all_frames": false
+    },
+    {
+      "matches": ["https://claude.ai/*"],
+      "js": ["platforms.js", "context.js", "i18n.js", "library-entry.js", "raster.js", "convert.js", "mermaid.js", "message-roots.js", "native-actions.js", "answer-outline.js", "content.js", "outline-cache.js", "excerpt-style.js", "block-excerpts.js", "figure-excerpts.js", "excerpts.js", "outline.js"],
+      "css": ["excerpts.css"],
       "run_at": "document_start",
       "all_frames": false
     }

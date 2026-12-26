@@ -277,6 +277,7 @@ export async function checkLibrary(send,evaluate,dir) {
   await until(`location.href === ${JSON.stringify(english)} && document.readyState === 'complete' &&
     document.documentElement.lang === 'en' && !!document.querySelector('.read')`);
   assert.equal(await evaluate("$('#summary').textContent"),'59 excerpts · 3 chats');
+  assert.ok(await evaluate("$('#platforms').hidden"),'只有 ChatGPT 和侧聊时不展示多平台筛选');
   assert.ok(await evaluate("document.documentElement.scrollWidth===document.documentElement.clientWidth && $('#sidebar').inert"));
   await click('#showFilters');
   assert.ok(await evaluate("!$('#sidebar').inert && $('main').inert && document.elementFromPoint(22,100).closest('aside')!==null"));
@@ -309,6 +310,29 @@ export async function checkLibrary(send,evaluate,dir) {
   await click('#all');
   assert.ok(await evaluate("$('#selection').scrollWidth<=$('#selection').clientWidth && $('#deleteSelected').offsetWidth>0"));
   console.log('PASS 实时刷新后复核选择、存储读失败与恢复、空库、窄屏英文深色模式和可滚动表格');
+  await click('#select');
+  await click('[data-kind=""]');
+  await evaluate(`for (const site of ['kimi','deepseek','claude']) {
+    change('excerpts:v1:'+site+':alpha',[{uid:'same',chatTitle:'阅读与统计',text:'Kimi / Claude / DeepSeek'}]);
+  }`);
+  await until("!$('#platforms').hidden && $$('#platforms button').length===4");
+  assert.ok(await evaluate(`$('#platforms').ariaLabel==='Filter by platform' && document.documentElement.scrollWidth<=innerWidth &&
+    $$('#platforms button').every(b=>b.scrollWidth<=b.clientWidth && b.getBoundingClientRect().right<=innerWidth)`));
+  await click('[data-platform=kimi]');
+  await click('#select');
+  await click('.read');
+  await click('[data-platform=claude]');
+  await click('.read');
+  await click('#review');
+  assert.deepEqual(await evaluate("$$('.card').map(c=>c.dataset.note).sort()"),['excerpts:v1:claude:alpha:same','excerpts:v1:kimi:alpha:same']);
+  assert.ok(await evaluate("$('#platforms').hidden && $$('.origin img').length===2"));
+  await click('#review');
+  assert.ok(await evaluate("$('#platforms [aria-pressed=true]').dataset.platform==='claude' && $$('.card').length===1"));
+  await click('#deleteSelected');
+  assert.ok(await evaluate("$('#deleteScope').textContent.includes('1 outside the current filter')"));
+  await click('#deletion .dismiss');
+  assert.deepEqual(await evaluate('writes'),[]);
+  console.log('PASS 摘记库 · 英文 320px 多平台筛选、同名同 UID 跨站选择、复核与取消删除');
   await resize(1280);
   await send('Page.navigate',{url:path});
   await until(`location.href===${JSON.stringify(path)} && document.readyState==='complete' && !!document.querySelector('.card')`);
@@ -390,7 +414,7 @@ async function checkLibraryEntry(send,evaluate,until) {
     style.textContent='button{display:flex;box-sizing:border-box;height:36px}#rail{width:36px}'+${JSON.stringify(read('excerpts.css'))};
     document.head.append(style);
   `);
-  for (const file of ['context.js','i18n.js','library-entry.js']) await evaluate(read(file));
+  for (const file of ['platforms.js','context.js','i18n.js','library-entry.js']) await evaluate(read(file));
   await evaluate(`
     const $=s=>document.querySelector(s);
     const mark='[data-refined-chatgpt-library]';

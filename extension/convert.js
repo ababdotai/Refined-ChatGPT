@@ -1,7 +1,9 @@
 (() => {
   'use strict';
   const {t} = globalThis.RefinedChatGPTI18n;
-  const skip = 'style,script,noscript,template,iframe,object,embed,link,meta,button,textarea,input,select,nav,[role="button"],[role="toolbar"],[data-refined-chatgpt-copy],.sr-only,.katex-html,.line-numbers,.linenumber,[hidden],[inert]';
+  const {adapter,key:platform} = globalThis.RefinedChatGPTPlatforms;
+  const skip = (adapter ? adapter.exclude+',form,[role="menu"],[role="dialog"],[contenteditable="true"],' : '') +
+    'style,script,noscript,template,iframe,object,embed,link,meta,button,textarea,input,select,nav,[role="button"],[role="toolbar"],[data-refined-chatgpt-copy],.sr-only,.katex-html,.line-numbers,.linenumber,[hidden],[inert]';
   const mathSelector = '.katex-display,.katex,.katex-mathml,mjx-container,math,[data-tex],[data-latex],[data-math]';
   const mermaidSelector = '.mermaid,[data-mermaid-source],[data-type="mermaid"],[data-chatgpt-mermaid-preview],[data-mermaid-render-status]';
   const chartSelector = mermaidSelector + ',[data-diagram-source],[data-type="diagram"]';
@@ -103,6 +105,27 @@
     return '';
   }
 
+  // Kimi 可能只提供 KaTeX 的可视层。限于同一基线的叶子记号，不反推 TeX，
+  // 不将嵌套的上下标、分式、根号或其他二维排版拼成误导性的纯文本。
+  function linearMath(el) {
+    const layer=el.querySelector(':scope > .katex-html');
+    if (!layer || !layer.checkVisibility({visibilityProperty:true})) return '';
+    let text='';
+    for (const group of layer.childNodes) {
+      if (group.nodeType===Node.COMMENT_NODE || (group.nodeType===Node.TEXT_NODE && !group.data.trim())) continue;
+      if (!group.matches?.('span.base')) return '';
+      for (const part of group.childNodes) {
+        if (part.nodeType===Node.COMMENT_NODE || (part.nodeType===Node.TEXT_NODE && !part.data.trim())) continue;
+        if (part.matches?.('span.strut,span.mspace') && !part.textContent.trim()) continue;
+        if (!part.matches?.('span:is(.mord,.mbin,.mrel,.mopen,.mclose,.mpunct)') ||
+            part.childElementCount || !part.checkVisibility({visibilityProperty:true,opacityProperty:true}) ||
+            !/^[\p{L}\p{N}+=−×÷±·.,()<>≤≥≠*/-]+$/u.test(part.textContent)) return '';
+        text+=part.textContent;
+      }
+    }
+    return text;
+  }
+
   function mathInfo(el) {
     const annotation = el.querySelector('annotation[encoding="application/x-tex" i],annotation[encoding="application/x-latex" i],annotation[encoding="text/tex" i]');
     const data = el.matches('[data-tex],[data-latex]') ? el : el.querySelector('[data-tex],[data-latex]');
@@ -112,7 +135,8 @@
       (attr && !/^(inline|block|display|true|false)$/.test(attr) ? attr : '');
     const display = el.matches('.katex-display,[display="block"],[display="true"],[data-display="block"],[data-display="true"],[data-math="block"],[data-math="display"]')
       || !!el.closest('.math-display,.math-block') || !!el.querySelector('math[display="block"],.katex-display');
-    return {kind: 'math', node: el, tex: tex.trim() ? tex : '', display,
+    const linear=platform==='kimi' && !tex.trim() && !display && el.matches('.katex') ? linearMath(el) : '';
+    return {kind: 'math', node: el, tex: tex.trim() ? tex : '', display,linear,
       readable: display ? '' : readableInline(tex, el)};
   }
 
@@ -187,9 +211,13 @@
 
   function link(el) {
     try {
-      const href = el.getAttribute('href');
-      if (!href) return '';
+      const href = el.getAttribute('href')?.trim();
+      // 页内锚点和仅有查询参数的链接不能继承私有会话路径、搜索参数或片段。
+      if (!href || /^[?#]/.test(href)) return '';
       const url = new URL(href, location.href);
+      const current = location.pathname.replace(/\/$/,'');
+      if (current && url.origin === location.origin &&
+          (url.pathname === current || url.pathname.startsWith(current+'/'))) return '';
       return /^https?:$/.test(url.protocol) && !url.username && !url.password ? url.href : '';
     } catch {
       return '';
@@ -288,6 +316,54 @@
     return item;
   }
 
+  // Kimi 固定表头与滚动区各有一张物理表。只合并完整、列数一致的一对；
+  // 仅使用已通过可见性和选区过滤的转换树，不能补入选区外的表头或单元格。
+  function joinedTable(children) {
+    const parts=children.filter(c=>!whitespace(c));
+    if (parts.length!==2) return;
+    const groups=[];
+    let width;
+    for (const [i,part] of parts.entries()) {
+      const content=part.children?.filter(c=>!whitespace(c));
+      if (content?.length!==1 || content[0].kind!=='table' || content[0].partial) return;
+      const sections=content[0].children.filter(c=>!whitespace(c) && c.kind!=='colgroup');
+      if (sections.length!==1 || sections[0].kind!==(i?'tbody':'thead')) return;
+      const rows=sections[0].children.filter(c=>!whitespace(c));
+      if (!rows.length || (!i && rows.length!==1)) return;
+      for (const row of rows) {
+        if (row.kind!=='tr') return;
+        const cells=row.children.filter(c=>!whitespace(c));
+        width ??= cells.length;
+        if (!width || cells.length!==width || cells.some(c=>c.kind!==(i?'td':'th') || c.rowspan!==1 || c.colspan!==1)) return;
+      }
+      groups.push(sections[0]);
+    }
+    return {kind:'table',children:groups};
+  }
+
+  // 只去掉紧邻代码块、与围栏语言相同的界面标签。正文里的独立语言名仍属正文。
+  function duplicateLanguage(el,range) {
+    let header;
+    if (platform==='kimi' && el.matches('header.segment-code-header > .segment-code-header-content > .segment-code-lang')) {
+      header=el.closest('header.segment-code-header');
+      // 吸顶栏和代码正文分处同一个 segment-code 的两个相邻分支。
+      const sticky=header.closest('.segment-code > .sticky-release');
+      if (sticky?.nextElementSibling?.matches('.segment-code-content')) header=sticky;
+    } else if (platform==='claude' && el.matches('[data-not-prose] > [role="group"] > [data-chrome]')) {
+      header=el;
+    } else return false;
+    const next=header.nextElementSibling;
+    if (!next || !visible(next)) return false;
+    const blocks=next.matches('pre') ? [next] : next.querySelectorAll('pre');
+    if (blocks.length!==1) return false;
+    const pre=blocks[0];
+    if (platform==='claude' && !pre.matches('.code-block__code')) return false;
+    if (!visible(pre) || !pre.checkVisibility({visibilityProperty:true})) return false;
+    // Range 终点位于代码首字符前也会与 code 相交。用实际裁剪规则确认有围栏可承载语言名。
+    const lang=literalCode(pre,range)?.lang;
+    return !!lang && literal(el,range).trim().toLowerCase()===lang.toLowerCase();
+  }
+
   // 直接遍历原树，Range 只裁剪文字，公式和图表以整项为边界。绝不向页面写回。
   function collect(el, range, media) {
     if (!inside(el, range)) return null;
@@ -297,6 +373,7 @@
     }
     if (el.nodeType !== Node.ELEMENT_NODE || !visible(el)) return null;
     const tag = el.localName;
+    if (duplicateLanguage(el,range)) return null;
     if (tag === 'a' && el.closest(citationSelector)) return citation(el,range);
     if (el.matches(codeContainerSelector) && !el.querySelector(codePanelSelector)) {
       const editor = el.querySelector('.cm-content');
@@ -345,6 +422,12 @@
       else children.push(item);
     }
     if (!children.length && !['th', 'td'].includes(tag)) return null;
+    if (platform==='kimi' && el.matches('.table.markdown-table') &&
+        el.querySelector(':scope > .table-header > table.header-table') &&
+        el.querySelector(':scope > .table-container > table.body-table')) {
+      const table=joinedTable(children);
+      if (table) return table;
+    }
     const item = {kind: tag, children};
     if (tag === 'a') item.href = link(el);
     if (tag === 'p' && children.findLast(child => !whitespace(child))?.citation && !el.closest('td,th,li,blockquote')) {
@@ -397,9 +480,10 @@
     const {image, tex, display, source} = item;
     if (item.kind === 'math') {
       const missing = t('noTeX');
+      if (item.linear) return result(escape(item.linear),md ? mdEscape(item.linear) : item.linear);
       // 飞书的输入语法行内、独行均用双美元符；排版位置由外层结构保留。
       const plain = !tex ? (item.readable || '') + missing : md
-        ? (display ? '$$\n' + tex + '\n$$' : '$' + tex + '$')
+        ? (display ? '$$\n' + tex + '\n$$' : '$' + (platform==='claude' ? tex.trim() : tex) + '$')
         : '$$' + (mode === 'editable' ? tex.trim() : tex) + '$$';
       // 保持已验证的简单行内文字。编辑优先模式下，复杂公式用飞书的候选语法。
       if (!display && (mode === 'visual' || (mode === 'editable' && item.readable))) {
@@ -685,7 +769,10 @@
     const missingSource = charts.filter(item => !item.source).length;
     const failed = targets.filter(item => !item.image && !(mode === 'editable' && item.source)).length;
     const info = {text: output.text, mode, failed, missingSource, restoreFailed};
-    if (mode === 'markdown' || mode === 'plain') return info;
+    if (mode === 'markdown' || mode === 'plain') {
+      if (adapter) info.missingTex=formulas.filter(item=>!item.tex).length;
+      return info;
+    }
     const single = media.length === 1 && output.text.trim() === mediaResult(media[0], mode).text.trim();
     return {
       ...info, html: output.html, expandedTables: tables.expanded,

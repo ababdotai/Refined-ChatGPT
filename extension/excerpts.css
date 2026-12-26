@@ -198,3 +198,19 @@ button[data-refined-chatgpt-library] > svg {
   margin:auto auto 24px; max-width:min(420px,90vw); padding:10px 16px; border:0;
   color:white; background:#252525; border-radius:16px; font-size:14px;
 }
+
+/* 站点浮层负责背景、阴影和定位。按钮只继承同排的文字和操作高度。 */
+[data-refined-excerpt-shift]:has(button[data-refined-chatgpt-excerpt=inline]) {
+  margin-left:attr(data-refined-excerpt-shift px, 0px);
+}
+button[data-refined-chatgpt-excerpt=inline] {
+  position:relative; display:inline-flex; align-items:center; justify-content:center;
+  margin:0; padding:0 8px; flex:none; box-sizing:border-box; cursor:pointer;
+  background:transparent; border:0; border-inline-end:1px solid color-mix(in srgb,currentColor 10%,transparent);
+  white-space:nowrap; user-select:none;
+}
+button[data-refined-chatgpt-excerpt=inline]:focus-visible { outline:2px solid currentColor; outline-offset:-2px }
+button[data-refined-chatgpt-figure=inline][data-native-block] {
+  width:28px; height:28px; border-radius:7px; color:inherit; align-self:center;
+}
+button[data-refined-chatgpt-figure=inline][data-native-block] svg { width:17px; height:17px }

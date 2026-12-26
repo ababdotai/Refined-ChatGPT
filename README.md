@@ -6,11 +6,13 @@
   Find a prompt, jump to a section and mark what matters. Copy a passage or a full reply to Markdown or Feishu.</p>
 <p align="center">
   <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>　
-  <a href="https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.8.0/Refined-ChatGPT-v0.8.0.zip">Download for Chrome v0.8.0</a> ·
+  <a href="https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.9.0/Refined-ChatGPT-v0.9.0.zip">Download for Chrome v0.9.0</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#find-and-export-excerpts-across-chats">Excerpt library</a> ·
   <a href="https://github.com/ababdotai/Refined-ChatGPT/releases/latest">Release notes</a>
 </p>
+
+**v0.9.0 adds experimental support for Claude, Kimi and DeepSeek.** Find prompts, jump to sections, save excerpts and copy replies across all four sites. Click a platform icon in the library to filter by source. The new integrations were tested on offline examples. Signed-in pages may differ. The screenshots, side chats and thinking excerpts below refer to ChatGPT.
 
 <img src="docs/screenshots/answer-outline-en.png" width="100%" alt="The answer outline points to “1.25 or 1.78 seconds?” on the left. The reply shows a chart, three marked passages and copy buttons. Five excerpts are grouped by prompt on the right.">
 
@@ -37,7 +39,7 @@ The **answer outline** on the left follows the current reply. Click **1.25 or 1.
 - **Pick up where you left off.** The outline keeps prompts as they load. When you refresh or return to a chat, it restores the local list and merges newly loaded prompts.
 - **Find older turns.** Choose **Scan chat** to scroll up from the bottom, collect prompts and return to your reading position when possible. Scroll manually to interrupt. The scan can miss turns that ChatGPT never loads.
 
-Choose **Fast** or **Smooth** jumps in **Outline settings**. Width and jump preferences apply across chats. You can pause or clear the cache for just the current chat.
+Choose **Fast** or **Smooth** jumps in **Outline settings**. Width and jump preferences apply across chats on the same platform. You can pause or clear the cache for just the current chat.
 
 ## Save passages, tables and diagrams by prompt
 
@@ -74,9 +76,9 @@ Remember a table that compared interaction times, but forgot which chat it came 
 <img src="docs/screenshots/library-en.png" width="100%" alt="The library shows 14 excerpts from six example chats. Filters by type, color and conversation sit beside highlights, tables, a diagram and code.">
 
 - **Open the library** from the bookmark below More in ChatGPT’s left sidebar, **Open library** in the Excerpts panel, or the extension icon in Chrome’s toolbar.
-- **Find a passage** with `⌘ K`, `Ctrl K` or `/`. Search full excerpts, chat names and available prompt previews. Filter by type, color or chat. Switch between grid and list views, then open a card and use the arrow keys to browse.
+- **Find a passage** with `⌘ K`, `Ctrl K` or `/`. Search full excerpts, chat names and available prompt previews. Filter by type, color or chat. When you have excerpts from several sites, click a platform name to filter by site and click again to clear it. Switch between grid and list views, then open a card and use the arrow keys to browse.
 - **Choose what to export** from the whole library, the filtered results or a selection across chats. Use **Review selection** to check your picks. You can leave out chat titles and links before sharing.
-- **Delete excerpts** with the trash icon on a card, list row or open excerpt. For several items, click **Select**, choose the excerpts and click **Delete selected**. Selections carry over when you change filters. Confirming permanently removes the local excerpts and their marks. Your ChatGPT messages and outline cache stay intact.
+- **Delete excerpts** with the trash icon on a card, list row or open excerpt. For several items, click **Select**, choose the excerpts and click **Delete selected**. Selections carry over when you change filters. Confirming permanently removes the local excerpts and their marks. Your original messages and outline cache stay intact.
 - **Copy or download** Markdown, offline HTML, CSV, JSON or plain text. To paste several excerpts into a document, choose HTML in the [export dialog](docs/screenshots/library-export-en.png) and click **Copy rich text**. For a PDF, choose **Print / PDF** and save from the print dialog.
 
 The library reads saved excerpts from the current Chrome profile. Older excerpts may lack dates or links to a side chat’s parent, but you can still read them.
@@ -115,24 +117,24 @@ The local demo shows what the extension copies. Feishu may format it differently
 
 ## Installation
 
-1. Download [Refined-ChatGPT-v0.8.0.zip](https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.8.0/Refined-ChatGPT-v0.8.0.zip) and extract it.
+1. Download [Refined-ChatGPT-v0.9.0.zip](https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.9.0/Refined-ChatGPT-v0.9.0.zip) and extract it.
 2. Open `chrome://extensions`, turn on **Developer mode**, select **Load unpacked**, and choose the folder containing `manifest.json`.
-3. Refresh ChatGPT and open a conversation. Controls follow Chrome’s interface language, using Simplified Chinese for Chinese locales and English otherwise. Light and dark themes are supported.
+3. Refresh any open chat tabs and open a conversation. Controls follow Chrome’s interface language, using Simplified Chinese for Chinese locales and English otherwise. Light and dark themes are supported.
 
-**Upgrading?** Copy any unsent drafts and tab-only excerpts first. Extract the ZIP over the original extension folder, click **Reload** on the existing extension at `chrome://extensions`, then refresh ChatGPT. Keep the same Chrome profile, extension and folder to retain access to your saved excerpts.
+**Upgrading?** Copy any unsent drafts and tab-only excerpts first. Extract the ZIP over the original extension folder, click **Reload** on the existing extension at `chrome://extensions`, then refresh your chat tabs. Keep the same Chrome profile, extension and folder to retain access to your saved excerpts.
 
-**Can’t save an excerpt after an update?** Once the extension has loaded, refresh the affected ChatGPT tab, select the passage again and save it. One tab refresh usually suffices.
+**Can’t save an excerpt after an update?** Once the extension has loaded, refresh the affected chat tab, select the passage again and save it. One tab refresh usually suffices.
 
-**Try it offline.** Extract the [source ZIP](https://github.com/ababdotai/Refined-ChatGPT/archive/refs/tags/v0.8.0.zip) and open [tests/outline.html](tests/outline.html) in Chrome for navigation and highlighting, or [tests/index.html](tests/index.html) to preview copied content. The demo leaves your system clipboard untouched.
+**Try it offline.** Extract the [source ZIP](https://github.com/ababdotai/Refined-ChatGPT/archive/refs/tags/v0.9.0.zip) and open [tests/outline.html](tests/outline.html) in Chrome for navigation and highlighting, or [tests/index.html](tests/index.html) to preview copied content. The demo leaves your system clipboard untouched.
 
 ## Privacy and local data
 
-The extension adds controls only on `chatgpt.com` and `chat.openai.com`. The library opens in its own extension tab. The extension processes content locally, requires no API key, never uploads conversations or reads your clipboard, and leaves normal copy shortcuts alone.
+The extension runs only on top-level HTTPS pages at `chatgpt.com`, `chat.openai.com`, `www.kimi.com`, `chat.deepseek.com` and `claude.ai`. It matches all paths on those hosts so it can detect navigation into a chat without a page reload. Preferences, outlines and excerpts are stored separately for each platform. Search the local library by platform name. The library opens in its own extension tab. The extension processes content locally, requires no API key, never uploads conversations or reads your clipboard, and leaves normal copy shortcuts alone.
 
 Starting with v0.8.0, the extension records when you save a new excerpt. It can keep a short chat title when outline caching is enabled, or a parent chat ID for side chats. Exports omit cached prompt previews. HTML and JSON can include available thumbnails. Original files stay in the source chat.
 
-For regular chats, the extension caches prompt previews and their locations in your browser profile by default. Only items you choose to save appear in Excerpts. For images, the extension stores a location, a short caption and an optional thumbnail locally. It keeps neither the original file nor its temporary URL. If the browser cannot create a thumbnail, you can still click the caption to jump back. In temporary chats, Incognito windows and pages without a chat ID, the outline and excerpts last only for the current page.
+For regular chats, the extension caches prompt previews and their locations in your browser profile by default. Only items you choose to save appear in Excerpts. For images, the extension stores a location, a short caption and an optional thumbnail locally. It keeps neither the original file nor its temporary URL. If the browser cannot create a thumbnail, you can still click the caption to jump back. In detected temporary chats, Incognito windows and pages without a chat ID, the outline and excerpts last only for the current page. Private modes without a recognizable URL or page indicator may be treated as ordinary chats.
 
 **Deleting a chat online leaves local records in place.** To clear both, remove your excerpts first, then choose **Clear and turn off for this chat** in outline settings. Clearing the outline alone leaves your excerpts intact.
 
-[Permissions](extension/manifest.json) · [Development and verification](docs/development.md) · [Offline test results](docs/test-results.txt)
+[Permissions](extension/manifest.json) · [Development and verification](docs/development.md) · [v0.8.0 offline test results](docs/test-results.txt)

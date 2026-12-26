@@ -2,6 +2,9 @@
 (() => {
   'use strict';
   const {t} = globalThis.RefinedChatGPTI18n;
+  const site = globalThis.RefinedChatGPTPlatforms.key;
+  const codeWrapper = {kimi:'.segment-code',deepseek:'.md-code-block',claude:'[data-not-prose] [role="group"],[data-not-prose]'}[site];
+  const nativeTools = {kimi:'.table-buttons,.segment-code-header',deepseek:'.md-code-block-banner',claude:'[data-chrome]'}[site];
   const {chartSelector,chartOptions,pendingMermaid,citationSelector,codePanelSelector,
     panelSource,literalCode,editorCode,mathInfo} = globalThis.RefinedChatGPTCopy;
   const formula = '[data-math-display="true"],.katex-display,mjx-container[display="true"],math[display="block"],[data-math="block"],[data-math="display"]';
@@ -12,10 +15,28 @@
   const ignored = citationSelector + ',button,[role="toolbar"],[role="menu"],[data-code-block-controls],.katex-html,[data-math-display="false"],svg';
   const clean = text => text?.replace(/\s+/g,' ').trim() || '';
 
+  function kimiTable(node) {
+    const panel=node.closest('.table.markdown-table');
+    if (!panel || panel.querySelectorAll('table').length!==2) return;
+    const head=panel.querySelector(':scope > .table-header > table.header-table');
+    const body=panel.querySelector(':scope > .table-container > table.body-table');
+    if (head!==node || head.rows.length!==1 || !body?.rows.length || !body.getClientRects().length ||
+        !head.tHead || !body.tBodies.length || !head.rows[0].cells.length) return;
+    const rows=[...head.rows,...body.rows];
+    if (!rows.every((r,i)=>r.cells.length===rows[0].cells.length && [...r.cells].every(c=>
+        c.localName===(i?'td':'th') && c.rowSpan===1 && c.colSpan===1))) return;
+    return {panel,rows};
+  }
+
   function identify(node,root) {
     if (node.parentElement.closest(selector + ',' + ignored) || !node.getClientRects().length) return;
     let panel = node, kind;
     if (node.matches('table')) {
+      if (site==='kimi' && node.closest('.table.markdown-table')?.querySelector('table.header-table')) {
+        const table=kimiTable(node);
+        if (table) return {root,node,kind:'table',...table};
+        if (node.matches('.header-table,.body-table')) return;
+      }
       if (!node.rows.length || node.matches('[role="presentation"],[role="none"]')) return;
       kind = 'table';
       panel = node.closest('[data-markdown-table]') || node;
@@ -35,6 +56,8 @@
           pendingMermaid(node) || node.querySelector('.cm-gap') ||
           (!node.querySelector('.cm-line') && !panelSource(node))) return;
       kind = 'code';
+      const wrapper=codeWrapper && node.closest(codeWrapper);
+      if (wrapper && root.contains(wrapper) && wrapper.querySelectorAll('pre').length===1) panel=wrapper;
     } else if (node.matches(formula)) {
       kind = 'formula';
     } else if (node.matches(visual)) {
@@ -51,8 +74,14 @@
     return {root,node,panel,kind};
   }
 
-  function toolbar({kind,panel}) {
+  function toolbar({kind,panel,rows}) {
     if (kind !== 'table' && kind !== 'code') return;
+    if (nativeTools) {
+      const controls=':is(button,[role="button"],.ds-icon-button,.icon-button,.table-action-btn):not([data-refined-chatgpt-figure])';
+      const bar=panel.querySelector(rows ? '.table-buttons' : kind==='code' ? nativeTools : '[data-block-actions]');
+      const first=bar?.querySelector(controls);
+      if (first && !first.parentElement.closest('button,a,[role="button"],[hidden],[inert]')) return first;
+    }
     const buttons = [...panel.querySelectorAll('button:not([data-refined-chatgpt-figure])')];
     const action = kind === 'table' ? /^(?:复制表格|複製表格|copy table)$/i : /^(?:复制代码|複製程式碼|copy code)$/i;
     const group = kind === 'table' ? '[data-block-actions]' : '[data-code-block-controls]';
@@ -60,10 +89,10 @@
       buttons.find(b => b.closest(group) && !b.closest('table'));
   }
 
-  function tableText(node) {
+  function tableText(node,parts) {
     const rows = [];
     let columns = 0;
-    for (const row of node.rows) {
+    for (const row of parts || node.rows) {
       if (row.hidden || row.getAttribute('aria-hidden') === 'true') continue;
       const cells = Array.from(row.cells, cell => {
         if (cell.hidden || cell.getAttribute('aria-hidden') === 'true') return '';
@@ -71,7 +100,7 @@
         const walker = document.createTreeWalker(cell,NodeFilter.SHOW_TEXT);
         let text = '';
         while (walker.nextNode()) {
-          if (!walker.currentNode.parentElement.closest('button,svg,script,style,[aria-hidden="true"],[hidden],.sr-only,.katex-html,annotation')) {
+          if (!walker.currentNode.parentElement.closest('button,.table-buttons,svg,script,style,[aria-hidden="true"],[hidden],.sr-only,.katex-html,annotation')) {
             text += walker.currentNode.data;
           }
         }
@@ -83,8 +112,8 @@
     return {title:rows.length+' × '+columns,body:rows.join('\n')};
   }
 
-  function describe({kind,node}) {
-    if (kind === 'table') return tableText(node);
+  function describe({kind,node,rows}) {
+    if (kind === 'table') return tableText(node,rows);
     if (kind === 'formula') {
       const source = mathInfo(node).tex || node.dataset.mathSource || node.querySelector('math')?.textContent || node.textContent;
       return {body:source.trim()};
@@ -116,5 +145,5 @@
     const text = t(item.kind+'Label') + (title ? ' · '+title : '') + (body ? '\n'+body : '');
     return {key:data.key || body || title || item.kind, text};
   }
-  globalThis.RefinedChatGPTBlocks = Object.freeze({selector,identify,toolbar,snapshot});
+  globalThis.RefinedChatGPTBlocks = Object.freeze({selector,identify,toolbar,snapshot,nativeTools});
 })();

@@ -6,13 +6,14 @@
   const labels = {
     close:['关闭','Close'],filters:['筛选','Filters'],types:['摘记类型','Excerpt types'],
     color:['标注颜色','Colors'],sources:['来源对话','Conversations'],findChat:['搜索对话','Find a chat'],
+    platforms:['按来源平台筛选','Filter by platform'],
     local:['仅保存在本机','Stored on this device'],select:['选择','Select'],export:['导出','Export'],
     search:['搜索摘记、对话或提问','Search excerpts, chats or prompts'],
     sort:['排序方式','Sort order'],latest:['最近保存','Newest first'],oldest:['最早保存','Oldest first'],
     byChat:['按对话','By chat'],modes:['视图','View'],grid:['卡片视图','Grid view'],list:['列表视图','List view'],
     selectAll:['全选结果','Select all results'],review:['查看已选','Review selection'],clearPicked:['清空选择','Clear selection'],
     deleteExcerpt:['删除摘记','Delete excerpt'],deleteSelected:['删除所选','Delete selected'],deleteAction:['删除','Delete'],
-    deleteHint:['原文中的摘记标记也会移除，ChatGPT 对话内容会保留。删除后无法恢复。',
+    deleteHint:['原文中的摘记标记也会移除，来源对话内容会保留。删除后无法恢复。',
       'This also removes the marks from your chats. The original messages stay intact. This cannot be undone.'],
     reset:['清除筛选','Clear filters'],go:['打开 ChatGPT','Open ChatGPT'],prev:['上一条摘记','Previous excerpt'],
     next:['下一条摘记','Next excerpt'],copy:['复制内容','Copy text'],copyMd:['复制 Markdown','Copy Markdown'],
@@ -30,7 +31,6 @@
     sort:'M8 20V4L4 8m4-4 4 4M16 4v16l-4-4m4 4 4-4',
     grid:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
     list:'M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11',
-    chat:'M20.5 11.5a8.5 8.5 0 0 1-12.4 7.6L3 20.5l1.4-4.8A8.6 8.6 0 1 1 20.5 11.5Z',
     select:'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm3 9 3 3 5-6',
     check:'m5 12 4 4L19 6',
     copy:'M9 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM4 16H3V5a2 2 0 0 1 2-2h9v1',
@@ -53,6 +53,14 @@
     path.setAttribute('d',paths[name]);
     svg.append(path);
     return svg;
+  }
+  // 只使用平台白名单对应的本地图标，不向来源网站请求 favicon。
+  function platformIcon(platform) {
+    const image = document.createElement('img');
+    image.className = 'platform-icon';
+    image.alt = '';
+    image.src = 'icons/'+platform+'.svg';
+    return image;
   }
   function add(parent,tag,cls,text) {
     const el = document.createElement(tag);
@@ -156,5 +164,5 @@
       add(el,'span','type-name',note.label+(note.caption.includes(' · ') ? ' · '+note.caption.split(' · ')[1] : ''));
     }
   }
-  globalThis.RefinedLibraryView = Object.freeze({tr,t,localize,icon,add,button,content,type,time,marked});
+  globalThis.RefinedLibraryView = Object.freeze({tr,t,localize,icon,platformIcon,add,button,content,type,time,marked});
 })();

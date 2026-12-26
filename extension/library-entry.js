@@ -31,6 +31,7 @@
     },{once:true});
   }
   globalThis.RefinedChatGPTLibrary = Object.freeze({open,listen});
+  if (globalThis.RefinedChatGPTPlatforms.adapter) return;
 
   const marker = '[data-refined-chatgpt-library]';
   const list = '[data-sidebar-nav-list]';

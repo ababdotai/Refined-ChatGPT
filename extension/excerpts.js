@@ -1,6 +1,7 @@
 // 只在用户点击「摘记」或选定样式时保存选区。正文定位使用消息标识、文字偏移和滚动位置。
 (() => {
   'use strict';
+  const sites = globalThis.RefinedChatGPTPlatforms;
   const {t,excerptFailure} = globalThis.RefinedChatGPTI18n;
   const ink = globalThis.RefinedChatGPTExcerptStyle;
   const {storage,logoURL,expired} = globalThis.RefinedChatGPTContext;
@@ -11,8 +12,9 @@
   const compact = text => text.replace(/\s/g,'');
   const element = node => node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
   const menuLabel = /^(?:(?:询问|問問|詢問|提问|ask)\s*chatgpt|在(?:侧边|側邊)聊天中提[问問]|ask in (?:a )?side chat)$/i;
-  const popup = '[data-selection-popup]';
-  const controls = '[data-selection-shortcut],button,[role="button"],[role="menuitem"],[class~="cursor-pointer"]';
+  const adapters = globalThis.RefinedChatGPTNative;
+  const popup = adapters?.selectionGroup || '[data-selection-popup]';
+  const controls = adapters?.selectionControl || '[data-selection-shortcut],button,[role="button"],[role="menuitem"],[class~="cursor-pointer"]';
 
   // 选区、保存偏移和重建高亮使用同一份正文，避免把工具栏或同文的思考过程算进去。
   function* textNodes(root,range) {
@@ -64,7 +66,7 @@
 
   // 页面选区在块间可能包含额外换行，而 DOM 文本直接相连。仅匹配时忽略空白，
   // 实际保存的仍是用户看到的选中文字。相同短语以距原偏移最近的一次为准。
-  function rangeOf(nodes, text, row) {
+  function rangeOf(nodes, text, row, layout) {
     const needle = compact(row.text);
     let best = text.indexOf(needle);
     if (best < 0 || !needle) return;
@@ -82,6 +84,7 @@
         if (index === best) range.setStart(node,i);
         if (++index === best + needle.length) {
           range.setEnd(node,i + 1);
+          if (layout?.watch(range.startContainer.parentElement) || layout?.watch(node.parentElement)) return;
           if (range.getClientRects().length) return range;
           return;
         }
@@ -92,6 +95,7 @@
   // 新版原生选区菜单有专用标记，不依赖语言、按钮数或是否提供侧边聊天。
   // 旧版才匹配操作名，且必须处于选区附近的浮层，避免误改普通按钮。
   function nativeAction(rect,clip) {
+    if (adapters) return adapters.selection(rect,clip);
     return findAction(document.querySelectorAll(popup + ' :is(' + controls + '),[data-selection-shortcut]'),rect,clip,true)
       || findAction(document.querySelectorAll(controls),rect,clip,false);
   }
@@ -131,25 +135,51 @@
       CSS.highlights.set(name,mark);
     }
     mark.add(range);
-    return () => {
+    function remove() {
       mark.delete(range);
       if (!mark.size && CSS.highlights.get(name) === mark) CSS.highlights.delete(name);
+    }
+    // 正文重排时只替换本栏的范围。保持同一个 Highlight、其他栏和原有到期时间。
+    remove.replace = next => {
+      mark.delete(range);
+      range = next;
+      mark.add(range);
     };
+    return remove;
   }
 
-  globalThis.RefinedChatGPTExcerpts = function({turnInfo,scrollParent,origin,chapterFor,sourceInfo,changed,icon,threadNodes,inThread,scope,signal}) {
+  globalThis.RefinedChatGPTExcerpts = function({turnInfo,scrollParent,origin,chapterFor,singleTurn,sourceInfo,changed,painted,icon,threadNodes,inThread,scope,signal}) {
+    const initialPath=sites.session();
     const selection = () => readSelection(inThread);
     const figures = globalThis.RefinedChatGPTFigures({identity,scrollParent,origin,chapterFor,icon,current:()=>session,write,remove,
       threadNodes,scope,signal});
     let session, action, caption, arrow, menuUid, palette, paletteBar, timer, feedbackTimer, hideTimer, selecting = false;
-    let tracked, menuFrame, failure, pendingPath;
+    let tracked, menuFrame, failure, pendingPath, menuShell;
+    const marker='[data-refined-chatgpt-excerpt]';
+    function removeClones() {
+      for (const copy of document.querySelectorAll(marker)) if (copy!==action) copy.remove();
+    }
     const layout = new ResizeObserver(scheduleMenu);
     const observer = new MutationObserver(records => {
       if (!tracked) return;
+      if (adapters) {
+        // 移动带图标的按钮会令内容块重新检查图片、更新书签的 aria-label。
+        // 这些扩展自己的更新不应再次触发「试插入 → 回退」。
+        if (action?.isConnected) records=records.filter(record=>
+          !element(record.target)?.closest('[data-refined-chatgpt-figure],[data-refined-chatgpt-copy],'+marker) &&
+          (record.type!=='childList' || [...record.addedNodes,...record.removedNodes].some(node=>node!==action)));
+        if (!records.length) return;
+        if (records.some(r=>r.addedNodes.length)) removeClones();
+      }
       const needsMount = !action?.isConnected || action.popover;
       const menuChanged = records.some(record => {
-        const target = record.target;
+        const target = element(record.target);
+        if (!target) return false;
         if (action?.contains(target) || target === palette) return false;
+        if (needsMount && adapters && (adapters.menuText(target) ||
+            [...record.addedNodes].some(adapters.menuText))) return true;
+        if (adapters && (menuShell?.contains(target) || target.closest(controls) ||
+            (record.type==='attributes' && target.querySelector(controls)))) return true;
         if (target.closest(popup) || (target === action?.parentElement && target !== document.body)) return true;
         if (record.type === 'attributes') {
           // 浮层可能先隐藏挂载，随后在外层容器上设置显示状态或定位。
@@ -163,25 +193,32 @@
       if (needsMount && (menuChanged || (action && !action.isConnected))) showMenu();
       else if (menuChanged || records.some(record => record.target.contains(tracked.root))) scheduleMenu();
     });
-    function receive(value) {
+    function receive(value,initial=false) {
       session.revision++;
       session.rows = Array.isArray(value) ? value.filter(row => row && typeof row.text === 'string' &&
         row.text.trim() && Number.isFinite(row.top) && Number.isInteger(row.offset)) : [];
+      if (initial) {
+        // 仅允许文档首次读取时已有的 UID。换页、重绘、当前页新增和其他标签写入不能获得这项资格。
+        session.restore=new Map(session.rows.filter(row=>row.uid && row.answer && !row.kind && !row.id &&
+          row.chapter?.reply && row.chapter.anchor && !row.chapter.id && !row.chapter.repeated && !row.chapter.rebind)
+          .map(row=>[row.uid,null]));
+      }
       syncHighlights();
       if (action && !feedbackTimer && !failure) updateAction();
       changed(session.rows);
     }
     function navigate(cacheKey) {
       const key = cacheKey?.replace(/^outline:/,'excerpts:');
-      if (session && session.path === location.pathname && session.key === key) return;
-      const resume = pendingPath === location.pathname;
+      if (session && session.path === sites.session() && session.key === key) return;
+      const resume = pendingPath === sites.session();
+      const initial=!!sites.adapter && !session && sites.session()===initialPath;
       dismiss();
-      const current = session = {path:location.pathname,key,rows:[],revision:0};
+      const current = session = {path:sites.session(),key,rows:[],revision:0};
       syncHighlights();
       changed([]);
       if (resume) selectedTextChanged();
       if (key) storage.get(key).then(rows => {
-        if (session === current && !current.revision) receive(rows);
+        if (session === current && !current.revision) receive(rows,initial);
       }, error => {
         if (session === current && !current.revision) changed([],expired(error) ? 'excerptDisconnected' : 'excerptReadError');
       });
@@ -202,7 +239,7 @@
     async function apply(current,transform) {
       const {key} = current;
       const old = key ? await storage.get(key) : current.rows;
-      if (session !== current || current.path !== location.pathname) return;
+      if (session !== current || current.path !== sites.session()) return;
       const previous = Array.isArray(old) ? old : [];
       const rows = transform(previous);
       // 文字与内容块共用这条写入路径。只为新建的记录补充来源，改笔型时保留原时间。
@@ -220,6 +257,7 @@
     }
     function identity(root) {
       const {id,hint} = turnInfo(root);
+      if (sites.adapter) return {id,hint};
       // 有些回答没有自己的 ID，但与提问共用一个轮次容器。
       const owner = root.closest('article,[data-turn-key],[data-virtualized-turn]');
       const promptId = !id && owner?.querySelector('[data-message-author-role="user"][data-message-id]')?.dataset.messageId;
@@ -255,18 +293,38 @@
       const offset = endOffset(root,range);
       return {id,hint,answer,thought:thoughtKey(root),offset,top,text,chapter:chapterFor(root)};
     }
-    function samePassage({id,hint,answer,thought,offset,top,text},other) {
+    function samePassage({id,hint,answer,thought,offset,top,text,chapter},other) {
       return !other.kind && other.answer === answer && other.thought === thought && other.text === text && other.offset === offset &&
-        (id && other.id ? other.id === id : hint && other.hint ? hint === other.hint : Math.abs(other.top - top) < 6);
+        (sites.adapter ? globalThis.RefinedChatGPTMessages.sameOwner(other,{id,chapter}) :
+          id && other.id ? other.id === id : hint && other.hint ? hint === other.hint : Math.abs(other.top - top) < 6);
+    }
+    // 单轮无消息 ID 时，刷新会丢失挂载身份。必须同时核对同一会话、唯一问答、
+    // 完整问答指纹和选区。只在内存中绑定到本次挂载，不把随机实例当成跨文档 ID。
+    function owner(row,target,root,allowRestore=false) {
+      if (globalThis.RefinedChatGPTMessages.sameOwner(row,target)) return true;
+      const chapter=target.chapter, saved=row.chapter;
+      if (!session.restore?.has(row.uid) || session.path!==sites.session() || !session.key ||
+          row.id || saved?.id || saved?.repeated || target.id || !chapter?.instance || chapter.repeated || chapter.id ||
+          !saved?.anchor || saved.anchor!==chapter.anchor || !saved.reply || saved.reply!==chapter.reply) return false;
+      const bound=session.restore.get(row.uid);
+      if (bound) return bound===chapter.instance;
+      if (!allowRestore || !singleTurn() || globalThis.RefinedChatGPTMessages.isStreaming(root)) return false;
+      if (session.rows.some(other=>other!==row && !other.kind && other.answer &&
+          other.chapter?.anchor===saved.anchor && other.chapter.reply===saved.reply &&
+          other.offset===row.offset && compact(other.text)===compact(row.text))) return false;
+      const replies=threadNodes(assistant).filter(node=>!node.parentElement?.closest(assistant) && !node.closest(prompt));
+      return replies.length===1 && replies[0]===root;
     }
     // 以当前绘制的原文位置为准。只重选整段才可删除，同文的另一处或局部选区仍可新建。
     function selectedExcerpt(selected = selection()) {
-      if (!selected || session?.path !== location.pathname || !session.rows.length) return;
+      if (!selected || session?.path !== sites.session() || !session.rows.length) return;
       const {root,range,text,answer} = selected;
       const needle = compact(text);
+      const target = sites.adapter && {...identity(root),chapter:chapterFor(root)};
       let offset;
       return session.rows.find(row => {
         if (row.kind || row.answer !== answer || compact(row.text) !== needle) return false;
+        if (target && !owner(row,target,root)) return false;
         const match = visible.get(row.uid);
         if (!match) return samePassage(selectedRow(selected),row);
         if (match.root !== root || match.range.collapsed) return false;
@@ -334,7 +392,7 @@
     }
     async function save(patch) {
       const selected = selection();
-      if (!selected || session?.path !== location.pathname) return dismiss();
+      if (!selected || session?.path !== sites.session()) return dismiss();
       const row = selectedRow(selected);
       const saved = selectedExcerpt(selected);
       const editing = menuUid && !feedbackTimer;
@@ -399,7 +457,7 @@
         return;
       }
       const selected = selection();
-      if (!selected || session?.path !== location.pathname) return;
+      if (!selected || session?.path !== sites.session()) return;
       const saved = selectedExcerpt(selected);
       // 连续点线型和颜色时，首次写入可能还未完成。失败后仍要能恢复两次选择。
       let changes = {};
@@ -447,6 +505,8 @@
       tracked = null;
       pendingPath = null;
       layout.disconnect();
+      menuShell?.removeAttribute('data-refined-excerpt-shift');
+      menuShell = null;
       cancelAnimationFrame(menuFrame);
       menuFrame = null;
       hidePalette();
@@ -520,12 +580,63 @@
         save();
       });
     }
+    const nativeWidths = new WeakMap();
+    function joinSelection({row,el,items,shell},clip) {
+      if (!row) return false;
+      for (const item of items) {
+        if (action.parentElement!==row || !nativeWidths.has(item)) nativeWidths.set(item,item.offsetWidth);
+      }
+      if (row.firstElementChild!==action || action.popover) {
+        action.remove();
+        action.removeAttribute('popover');
+        action.removeAttribute('style');
+        action.className='';
+        action.dataset.refinedChatgptExcerpt='inline';
+        row.prepend(action);
+      }
+      const css=getComputedStyle(el);
+      Object.assign(action.style,{color:css.color,font:css.font,height:css.height,
+        paddingInline:parseFloat(css.paddingInlineStart)>=5?css.paddingInline:'8px',
+        borderStartStartRadius:css.borderStartStartRadius,borderEndStartRadius:css.borderEndStartRadius});
+      // 核对首项与原有各项。不能只看首项是否可见，末项可能已经在裁剪区外。
+      const fits=()=>{
+        const box=action.getBoundingClientRect(), pane=shell.getBoundingClientRect();
+        if (!box.width || box.left<clip.left || box.right>clip.right || box.top<0 || box.bottom>innerHeight ||
+            box.left<pane.left-1 || box.right>pane.right+1 || box.bottom>pane.bottom+1 || box.top<pane.top-1) return false;
+        return items.every(item=>{
+          const r=item.getBoundingClientRect();
+          return r.left>=clip.left && r.right<=Math.min(clip.right,pane.right+1) && r.width>=8 && r.height>0 &&
+            item.offsetWidth>=nativeWidths.get(item)-1 && item.scrollWidth<=item.clientWidth+1 &&
+            Math.abs((r.top+r.bottom-box.top-box.bottom)/2)<6 &&
+            r.left>=box.right-1;
+        });
+      };
+      const shift='data-refined-excerpt-shift';
+      shell.removeAttribute(shift);
+      caption.hidden=false;
+      if (fits()) return true;
+      // 贴右侧的浮层有时只按原按钮宽度定位。左侧空间充足时临时向左让出一项，
+      // 不改写宿主的行内样式、定位变换或按钮事件。固定宽度容器仍须通过原尺寸检查。
+      const pane=shell.getBoundingClientRect(), width=action.offsetWidth;
+      const cssShell=getComputedStyle(shell);
+      if (pane.left-width>clip.left+4 && pane.right>=clip.right-20 &&
+          ['fixed','absolute'].includes(cssShell.position) && parseFloat(cssShell.marginLeft)===0) {
+        shell.setAttribute(shift,String(-width));
+        if (fits()) return true;
+        shell.removeAttribute(shift);
+      }
+      caption.hidden=true;
+      action.style.paddingInline='5px';
+      return fits();
+    }
     function attachAction(native) {
       if (action.isConnected && (native ? action.nextElementSibling === native.first : action.matches(':popover-open'))) return;
       action.remove();
       action.removeAttribute('popover');
       action.removeAttribute('style');
       action.className = '';
+      caption.hidden=false;
+      action.dataset.refinedChatgptExcerpt='';
       if (native) {
         const style = getComputedStyle(native.el);
         action.className = native.el.className;
@@ -539,6 +650,7 @@
         // 没有原生选区菜单时，紧贴选区展示独立按钮。原生菜单迟到时会移入其中。
         action.popover = 'manual';
         action.style.cssText = 'position:fixed;inset:auto;margin:0;cursor:pointer;font:500 14px/1.4 system-ui;padding:6px 11px;border-radius:9px;border:1px solid #8883;color-scheme:light dark;background:light-dark(white,#303030);color:light-dark(#171717,#fafafa);box-shadow:0 3px 12px #0002';
+        if (adapters) Object.assign(action.style,{alignItems:'center',whiteSpace:'nowrap',maxWidth:Math.max(40,innerWidth-12)+'px'});
         document.body.append(action);
         action.showPopover();
       }
@@ -547,12 +659,13 @@
       cancelAnimationFrame(menuFrame);
       menuFrame = null;
       // 位置变化只读取已有 Range 的布局。选区变化和实际写入时才重新核对全文。
-      if (!tracked?.root.isConnected || tracked.range.collapsed || !session || session.path !== location.pathname) return dismiss();
+      if (!tracked?.root.isConnected || tracked.range.collapsed || !session || session.path !== sites.session()) return dismiss();
       const rect = tracked.range.getBoundingClientRect();
       const container = scrollParent(tracked.root);
       const clip = viewport(container,tracked.root);
       if (rect.bottom <= clip.top || rect.top >= clip.bottom || rect.right <= clip.left || rect.left >= clip.right) {
         hidePalette();
+        menuShell?.removeAttribute('data-refined-excerpt-shift');
         failure?.tip.remove();
         action?.remove();
         return;
@@ -560,11 +673,29 @@
       const native = nativeAction(rect,clip);
       if (!native && timer && !action) return;
       if (!action) createAction(tracked);
-      attachAction(native);
-      if (!native) {
+      if (adapters && menuShell!==native?.shell) {
+        if (menuShell) {
+          layout.unobserve(menuShell);
+          menuShell.removeAttribute('data-refined-excerpt-shift');
+        }
+        menuShell=native?.shell;
+        if (menuShell) layout.observe(menuShell);
+      }
+      const joined=adapters && native && joinSelection(native,clip);
+      if (!joined) {
+        menuShell?.removeAttribute('data-refined-excerpt-shift');
+        attachAction(adapters ? null : native);
+      }
+      if (action.popover) {
         const {width,height} = action.getBoundingClientRect();
         action.style.left = Math.max(clip.left+6,Math.min(rect.left,clip.right-width-6)) + 'px';
-        action.style.top = Math.max(6,rect.top > height+8 ? rect.top-height-6 : Math.min(innerHeight-height-6,rect.bottom+6)) + 'px';
+        let top=Math.max(6,rect.top > height+8 ? rect.top-height-6 : Math.min(innerHeight-height-6,rect.bottom+6));
+        const avoid=menuShell?.getBoundingClientRect();
+        if (avoid && top<avoid.bottom+4 && top+height>avoid.top-4) {
+          const below=Math.max(rect.bottom,avoid.bottom)+6;
+          top=below+height<innerHeight-5 ? below : Math.max(5,Math.min(rect.top,avoid.top)-height-6);
+        }
+        action.style.top=top+'px';
       }
       positionPalette(rect,clip);
     }
@@ -581,15 +712,18 @@
       dismiss();
       if (!selected) return;
       // 新对话的 selectionchange 可能早于同一帧的目录初始化。切换完成后重新校验选区。
-      if (session?.path !== location.pathname) {
-        pendingPath = location.pathname;
+      if (session?.path !== sites.session()) {
+        pendingPath = sites.session();
         return;
       }
       tracked = selected;
       layout.observe(tracked.root);
       layout.observe(viewport(scrollParent(tracked.root),tracked.root).region);
-      observer.observe(document.body,{childList:true,subtree:true,
-        attributeFilter:['hidden','aria-hidden','class','style','data-selection-popup','data-selection-shortcut']});
+      if (adapters) removeClones();
+      observer.observe(document.body,{childList:true,subtree:true,characterData:!!adapters,
+        attributeFilter:['hidden','aria-hidden','class','style','data-selection-popup','data-selection-shortcut',
+          ...(adapters ? ['aria-label','role','title','data-testid','inert','open'] : [])]});
+      if (adapters) observer.observe(document.documentElement,{attributeFilter:['class','style','data-theme','data-mode']});
       // 只在首次展示时给原生菜单留出时间。后续切换宿主时复用同一个按钮和保存状态。
       timer = setTimeout(() => { timer = null; scheduleMenu(); },120);
       showMenu();
@@ -617,6 +751,7 @@
     },{capture:true,signal});
     window.addEventListener('scroll',scheduleMenu,{capture:true,signal});
     window.addEventListener('resize',scheduleMenu,{signal});
+    if (adapters) matchMedia('(prefers-color-scheme: dark)').addEventListener('change',scheduleMenu,{signal});
 
     // 跳转和常驻标记共用定位逻辑。每条消息只读取一次正文，多个相同短语按原位置区分。
     function matches(rows, watched) {
@@ -630,15 +765,23 @@
               (selector !== prompt && root.closest(prompt))) continue;
           const {id,hint} = identity(root);
           const key = thinking && thoughtKey(root);
+          const target = sites.adapter && {id,chapter:chapterFor(root)};
           const candidates = entries.filter(row => (!thinking || row.thought === key) &&
-            (row.id ? row.id === id : !row.hint || row.hint === hint));
+            (target ? owner(row,target,root,true) :
+              row.id ? row.id === id : !row.hint || row.hint === hint));
+          // 重绘时正文可能还在逐字生成。同一提问下先继续观察，正文匹配后才恢复高亮。
+          if (candidates.length || (target?.chapter?.anchor &&
+              entries.some(row=>row.chapter?.anchor===target.chapter.anchor))) watched?.add(root);
           if (!candidates.length) continue;
-          watched?.add(root);
           const nodes = [...textNodes(root)];
           const text = nodes.map(node => compact(node.data)).join('');
           for (const row of candidates) {
-            const range = rangeOf(nodes,text,row);
+            const range = rangeOf(nodes,text,row,deferred);
             if (!range) continue;
+            if (session.restore?.get(row.uid)===null) {
+              if (endOffset(root,range)!==row.offset) continue;
+              session.restore.set(row.uid,target.chapter.instance);
+            }
             const container = scrollParent(root);
             const top = range.getBoundingClientRect().top + container.scrollTop - origin(container);
             const distance = Math.abs(row.top - top);
@@ -656,6 +799,9 @@
     let watched = new WeakSet(), frame, flashTimer, flashing, removeFlash;
     const active = [];
     const visible = new Map();
+    const deferred = globalThis.RefinedChatGPTMessages.layoutRetry(() => {
+      if (!frame) frame = requestAnimationFrame(paint);
+    },signal);
     const mutations = new MutationObserver(records => {
       if (frame) return;
       // 仅跟踪摘记所在消息的正文变化，以及虚拟滚动造成的消息增删和标识复用。
@@ -671,6 +817,7 @@
     });
     function paint() {
       frame = null;
+      deferred?.reset();
       watched = new WeakSet();
       const rows = session.rows;
       const found = matches(rows,watched);
@@ -687,9 +834,10 @@
       }
       if (flashing) {
         const range = found.get(flashing)?.range;
-        if (range) markJump(range);
+        if (range) removeFlash.replace(range);
         else clearFlash();
       }
+      painted?.(visible);
     }
     function syncHighlights() {
       figures.refresh();
@@ -702,7 +850,7 @@
           'data-turn','data-message-author-role','data-chatgpt-user-message','data-chatgpt-assistant-response','data-turn-response',
           'data-final-response','data-turn-transcript','data-response-body','data-markdown-animated','data-turn-section',
           'data-turn-recap','data-markdown-text-style','data-selected-text-overlay-target','data-transcript-key',
-          'data-history-section','data-open','aria-hidden','hidden','inert','class']});
+          'data-history-section','data-open','aria-hidden','hidden','inert','class',...globalThis.RefinedChatGPTMessages.attributes]});
     }
     function clearFlash() {
       clearTimeout(flashTimer);
@@ -737,6 +885,6 @@
       clearFlash();
       for (const remove of active) remove();
     });
-    return {navigate,remove,locate,flash,restyle,rootFor:row => visible.get(row.uid)?.root};
+    return {navigate,remove,locate,flash,restyle,syncHighlights,rootFor:row => visible.get(row.uid)?.root};
   };
 })();

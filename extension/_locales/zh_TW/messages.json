@@ -4,6 +4,6 @@
     "message": "Refined ChatGPT"
   },
   "extensionDescription": {
-    "message": "在 ChatGPT 裡搜尋提問、跳回原文，用本機摘記庫跨對話查找和匯出摘記。將回覆複製到飛書文件或 Markdown，保留表格、程式碼與可用的 TeX、Mermaid 原始碼。"
+    "message": "在 ChatGPT、Kimi、DeepSeek 和 Claude 中搜尋提問、跳轉章節、儲存和匯出本機摘記，複製回覆到 Markdown 或飛書。"
   }
 }
