@@ -15,6 +15,8 @@
   const filtered = () => !!(kind || color || chat || query);
   const noteCount = n => tr(n+' 条摘记',n+(n === 1 ? ' excerpt' : ' excerpts'));
   const closeReader = () => $('reader').close();
+  const deletion = $('deletion');
+  let deleting = false;
   function say(text) {
     const toast = $('toast');
     clearTimeout(toastTimer);
@@ -190,6 +192,8 @@
     $('review').hidden = !selected.size && !reviewing;
     $('review').textContent = reviewing ? tr('返回结果','Back to results') : t('review');
     $('clearPicked').hidden = !selected.size;
+    $('deleteSelected').hidden = !selected.size;
+    $('deleteSelected').disabled = $('deleteCurrent').disabled = loading || error;
     $('export').disabled = loading || error || !(selecting ? selected.size : results.length);
     $('export').querySelector('span').textContent = t('export')+(selected.size ? ' ('+selected.size+')' : '');
     $('feed').classList.toggle('selecting',selecting);
@@ -277,7 +281,10 @@
     const hit = !reviewing && query && !note.body.toLowerCase().includes(query) && note.prompt.toLowerCase().includes(query);
     marked(add(name,'span'),hit ? note.prompt : title,reviewing ? '' : query,96);
     button(footer,'icon',t('copy'),'copy',() => copy(note));
-    if (note.url) button(footer,'icon',t(note.source.side ? 'parent' : 'original'),'open',() => openSource(note));
+    if (note.url) button(footer,'icon open',t(note.source.side ? 'parent' : 'original'),'open',() => openSource(note));
+    const remove = button(footer,'icon remove',t('deleteExcerpt'),'trash',() => askDelete([note]));
+    remove.setAttribute('aria-haspopup','dialog');
+    remove.disabled = loading || error;
   }
   function draw(from = 0) {
     const fragment = document.createDocumentFragment();
@@ -305,7 +312,7 @@
     empty.hidden = loading || error || !!results.length;
     $('warning').hidden = !error && !model.skipped;
     $('warning').querySelector('span').textContent = error ? (model.notes.length ?
-      tr('读取失败，仍显示上次读取的摘记。请重试后再导出。','Showing the last available excerpts. Retry to refresh before exporting.') :
+      tr('读取失败，仍显示上次读取的摘记。请重试后再导出或删除。','Showing the last available excerpts. Retry before exporting or deleting.') :
       tr('暂时无法读取本机摘记，请重试或重新加载此页面。','Cannot read local excerpts. Retry or reload this page.')) :
       tr(model.skipped+' 条记录无法读取，已跳过。',model.skipped+' unreadable records skipped.');
     $('retry').hidden = !error;
@@ -366,10 +373,59 @@
   $('reader').onclose = () => { if (!$('reader').open) current = null; };
   $('prev').onclick = () => step(-1);
   $('next').onclick = () => step(1);
+  $('deleteCurrent').onclick = () => { if ($('reader').open) askDelete([current]); };
+  $('deleteSelected').onclick = () => { if (selecting && selected.size) askDelete(scoped()); };
+  const changedMessage = tr('摘记已更新，请核对后重新删除。','Excerpts changed. Review them before deleting.');
+  function askDelete(notes) {
+    if (!notes.length || loading || error || deletion.open || deleting) return;
+    const single = notes.length === 1;
+    const sources = new Set(notes.map(note => note.source.key)).size;
+    const outside = selecting ? notes.length-results.filter(note => selected.has(note.id)).length : 0;
+    $('deleteTitle').textContent = single ? tr('删除这条摘记？','Delete this excerpt?') :
+      tr('删除选中的 '+notes.length+' 条摘记？','Delete '+noteCount(notes.length)+'?');
+    $('deleteScope').textContent = (sources === 1 ? notes[0].source.name : tr('来自 '+sources+' 个对话','From '+sources+' chats'))+
+      (outside ? tr('（含当前筛选外的 '+outside+' 条）',' (including '+outside+' outside the current filter)') : '');
+    $('deletePreview').hidden = !single;
+    if (single) marked($('deletePreview'),notes[0].body.replace(/\s+/g,' '),'',90);
+    $('deleteError').hidden = true;
+    $('confirmDelete').onclick = () => remove(notes);
+    deletion.showModal();
+  }
+  deletion.oncancel = event => { if (deleting) event.preventDefault(); };
+  deletion.onclose = () => {
+    if (deletion.open) return;
+    $('confirmDelete').onclick = null;
+    $('deletePreview').textContent = '';
+  };
+  async function remove(notes) {
+    if (deleting || loading || error || !deletion.open) return;
+    const version = revision;
+    const cancel = deletion.querySelector('.dismiss'), confirm = $('confirmDelete');
+    deleting = cancel.disabled = confirm.disabled = true;
+    confirm.textContent = tr('删除中…','Deleting…');
+    $('deleteError').hidden = true;
+    try {
+      const removed = await data.remove(notes,() => version === revision);
+      deletion.close();
+      if (removed && selecting) {
+        selected.clear();
+        selecting = reviewing = false;
+      }
+      clearTimeout(reloadTimer);
+      await load();
+      say(removed ? tr('已删除 '+noteCount(notes.length),'Deleted '+noteCount(notes.length)) : changedMessage);
+    } catch {
+      $('deleteError').textContent = tr('删除失败，请重试。','Could not delete. Try again.');
+      $('deleteError').hidden = false;
+    } finally {
+      deleting = cancel.disabled = confirm.disabled = false;
+      confirm.textContent = t('deleteAction');
+    }
+  }
   for (const dialog of document.querySelectorAll('dialog')) {
     for (const btn of dialog.querySelectorAll('.dismiss')) btn.onclick = () => dialog.close();
     dialog.addEventListener('click',e => {
-      if (e.target !== dialog) return;
+      if (e.target !== dialog || (dialog === deletion && deleting)) return;
       const rect = dialog.getBoundingClientRect();
       if (e.x < rect.left || e.x > rect.right || e.y < rect.top || e.y > rect.bottom) dialog.close();
     });
@@ -457,7 +513,7 @@
   };
 
   document.addEventListener('keydown',event => {
-    if (event.isComposing || $('formats').open) return;
+    if (event.isComposing || $('formats').open || deletion.open) return;
     if ($('reader').open) {
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         if (event.target.closest('.matrix') || !getSelection().isCollapsed) return;
@@ -526,6 +582,12 @@
       // 立刻失效旧结果，避免在合并更新的间隙重新导出已删除的摘记。
       loading = true;
       $('export').disabled = true;
+      $('deleteCurrent').disabled = $('deleteSelected').disabled = true;
+      for (const el of $('feed').querySelectorAll('.remove')) el.disabled = true;
+      if (deletion.open && !deleting) {
+        deletion.close();
+        say(changedMessage);
+      }
       if ($('formats').open) {
         $('formats').close();
         say(tr('摘记已更新，请核对选择后重新导出。','Excerpts changed. Review your selection and export again.'));

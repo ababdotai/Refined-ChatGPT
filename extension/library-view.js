@@ -11,6 +11,9 @@
     sort:['排序方式','Sort order'],latest:['最近保存','Newest first'],oldest:['最早保存','Oldest first'],
     byChat:['按对话','By chat'],modes:['视图','View'],grid:['卡片视图','Grid view'],list:['列表视图','List view'],
     selectAll:['全选结果','Select all results'],review:['查看已选','Review selection'],clearPicked:['清空选择','Clear selection'],
+    deleteExcerpt:['删除摘记','Delete excerpt'],deleteSelected:['删除所选','Delete selected'],deleteAction:['删除','Delete'],
+    deleteHint:['原文中的摘记标记也会移除，ChatGPT 对话内容会保留。删除后无法恢复。',
+      'This also removes the marks from your chats. The original messages stay intact. This cannot be undone.'],
     reset:['清除筛选','Clear filters'],go:['打开 ChatGPT','Open ChatGPT'],prev:['上一条摘记','Previous excerpt'],
     next:['下一条摘记','Next excerpt'],copy:['复制内容','Copy text'],copyMd:['复制 Markdown','Copy Markdown'],
     exportTitle:['导出摘记','Export excerpts'],links:['附上对话标题和链接','Include chat titles and links'],
@@ -32,6 +35,7 @@
     check:'m5 12 4 4L19 6',
     copy:'M9 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM4 16H3V5a2 2 0 0 1 2-2h9v1',
     open:'M6 18 18 6M7 6h11v11',
+    trash:'M4 6h16M9 6V3h6v3M6 6l1 14a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-14M10 10v7m4-7v7',
     export:'M12 3v12m-5-5 5 5 5-5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3',
     shield:'M12 3 4 6v6c0 4 4 7 8 9 4-2 8-5 8-9V6ZM9 12l2 2 4-4',
     prev:'m15 6-6 6 6 6',next:'m9 6 6 6-6 6',close:'M6 6l12 12M6 18 18 6',
@@ -146,10 +150,10 @@
     if (note.ink) {
       const sample = add(el,'span','sample');
       ink.decorate(note.ink,sample);
-      el.append(note.kind === 'thought' ? note.label : t(note.ink.line));
+      add(el,'span','type-name',note.kind === 'thought' ? note.label : t(note.ink.line));
     } else {
       el.append(icon(note.kind));
-      el.append(note.label+(note.caption.includes(' · ') ? ' · '+note.caption.split(' · ')[1] : ''));
+      add(el,'span','type-name',note.label+(note.caption.includes(' · ') ? ' · '+note.caption.split(' · ')[1] : ''));
     }
   }
   globalThis.RefinedLibraryView = Object.freeze({tr,t,localize,icon,add,button,content,type,time,marked});

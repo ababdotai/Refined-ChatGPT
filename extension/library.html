@@ -70,10 +70,13 @@
       </div>
       <div id="applied" hidden></div>
       <div id="selection" hidden>
-        <label><input type="checkbox" id="all"><span data-text="selectAll"></span></label>
-        <span id="picked" role="status"></span>
+        <div class="selection-info">
+          <label><input type="checkbox" id="all"><span data-text="selectAll"></span></label>
+          <span id="picked" role="status"></span>
+        </div>
         <button class="link" id="review" data-text="review"></button>
         <button class="link" id="clearPicked" data-text="clearPicked"></button>
+        <button class="link remove" id="deleteSelected" data-icon="trash" data-label="deleteSelected" aria-haspopup="dialog" hidden><span data-text="deleteSelected"></span></button>
       </div>
       <div id="warning" role="alert" hidden>
         <span></span>
@@ -104,9 +107,23 @@
       <div id="context"></div>
     </div>
     <div class="dialog-actions">
+      <button class="icon remove" id="deleteCurrent" data-icon="trash" data-label="deleteExcerpt" aria-haspopup="dialog"></button>
       <button class="action" id="copy" data-icon="copy"><span data-text="copy"></span></button>
       <button class="action" id="copyMd" data-text="copyMd"></button>
       <button class="action primary" id="original" data-icon="open"><span></span></button>
+    </div>
+  </dialog>
+  <dialog id="deletion" aria-labelledby="deleteTitle" aria-describedby="deleteScope deleteHint">
+    <div class="delete-body">
+      <h2 id="deleteTitle"></h2>
+      <p id="deleteScope"></p>
+      <p id="deletePreview" dir="auto"></p>
+      <p id="deleteHint" data-text="deleteHint"></p>
+      <p id="deleteError" role="alert" hidden></p>
+    </div>
+    <div class="dialog-actions">
+      <button class="action dismiss" data-text="cancel" autofocus></button>
+      <button class="action" id="confirmDelete" data-text="deleteAction"></button>
     </div>
   </dialog>
   <dialog id="formats" aria-labelledby="exportTitle">

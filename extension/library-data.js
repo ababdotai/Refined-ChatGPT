@@ -1,4 +1,4 @@
-// 只读视图。沿用各个话题的已有记录，不迁移、不建立第二份摘记库。
+// 沿用各个话题的已有记录，不迁移、不建立第二份摘记库。
 (() => {
   'use strict';
   const i18n = globalThis.RefinedChatGPTI18n;
@@ -24,6 +24,40 @@
     const values = await local.get(keys);
     const outlines = keys.filter(key => values[key]?.length).map(key => key.replace(/^excerpts:/,'outline:'));
     return collect({...values,...await local.get(outlines)});
+  }
+
+  // 列表是展示用的快照。按原存储键重新读取，完整保留未选记录及旧版字段。
+  async function remove(notes,stillCurrent) {
+    const groups = new Map();
+    for (const note of notes) {
+      const key = note.source.key;
+      if (!keyPattern.test(key)) return false;
+      if (!groups.has(key)) groups.set(key,new Map());
+      const targets = groups.get(key);
+      if (targets.has(note.uid)) return false;
+      targets.set(note.uid,note);
+    }
+    const local = chrome.storage.local;
+    const values = await local.get([...groups.keys()]);
+    const updates = {};
+    for (const [key,targets] of groups) {
+      const rows = values[key];
+      if (!Array.isArray(rows)) return false;
+      const found = new Set(), kept = [];
+      for (const row of rows) {
+        const target = targets.get(row?.uid);
+        if (!target) kept.push(row);
+        else {
+          if (found.has(row.uid) || row.text !== target.text) return false;
+          found.add(row.uid);
+        }
+      }
+      if (found.size !== targets.size) return false;
+      updates[key] = kept;
+    }
+    if (!stillCurrent()) return false;
+    await local.set(updates);
+    return true;
   }
 
   function collect(data) {
@@ -89,5 +123,5 @@
     });
   }
 
-  globalThis.RefinedLibraryData = Object.freeze({read,collect,sort,keyPattern,types,typeName,tr});
+  globalThis.RefinedLibraryData = Object.freeze({read,remove,collect,sort,keyPattern,types,typeName,tr});
 })();

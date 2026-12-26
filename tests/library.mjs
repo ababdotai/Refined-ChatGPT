@@ -39,6 +39,7 @@ function fixture() {
   globalThis.chrome ??= {};
   globalThis.requests = [];
   globalThis.copies = [];
+  globalThis.writes = [];
   Object.defineProperty(navigator,'clipboard',{value:{
     writeText:text => copies.push(text),
     async write([item]) {
@@ -57,6 +58,11 @@ function fixture() {
         if (!keys) return structuredClone(store);
         requests.push(...keys);
         return Object.fromEntries(keys.map(k => [k,structuredClone(store[k])]));
+      },
+      async set(values) {
+        if (window.writeFailure) throw Error('Unavailable');
+        writes.push(Object.keys(values));
+        for (const [key,rows] of Object.entries(values)) change(key,structuredClone(rows));
       }
     },
     onChanged:{addListener:fn => listeners.push(fn)}
@@ -253,7 +259,7 @@ export async function checkLibrary(send,evaluate,dir) {
   await click('#findChat');
   await evaluate("readFailure=true;change('excerpts:v1:beta',[])");
   await until("!$('#warning').hidden && $('#export').disabled");
-  assert.ok(await evaluate("!!$('.read') && $('#retry').getClientRects().length && $('#warning').innerText.includes('上次')"));
+  assert.ok(await evaluate("!!$('.read') && $('.card .remove').disabled && $('#retry').getClientRects().length && $('#warning').innerText.includes('上次')"));
   await evaluate('readFailure=false');
   await click('#retry');
   await until("$('#warning').hidden && $('#summary').textContent.startsWith('57 ')");
@@ -293,8 +299,76 @@ export async function checkLibrary(send,evaluate,dir) {
     ['#scope','#links','#copyExport'].every(s=>{const r=$(s).getBoundingClientRect();
       return document.elementFromPoint(r.x+4,r.y+4)?.closest(s)})`));
   await click('#formats .dismiss');
-  await send('Page.removeScriptToEvaluateOnNewDocument',{identifier});
+  await click('.read');
+  await click('#deleteCurrent');
+  assert.ok(await evaluate("$('#deleteTitle').textContent==='Delete this excerpt?' && $('#deletion').scrollWidth<=$('#deletion').clientWidth"));
+  await click('#deletion .dismiss');
+  assert.ok(await evaluate("$('#reader').open && !writes.length"));
+  await click('#reader .dismiss');
+  await click('#select');
+  await click('#all');
+  assert.ok(await evaluate("$('#selection').scrollWidth<=$('#selection').clientWidth && $('#deleteSelected').offsetWidth>0"));
   console.log('PASS 实时刷新后复核选择、存储读失败与恢复、空库、窄屏英文深色模式和可滚动表格');
+  await resize(1280);
+  await send('Page.navigate',{url:path});
+  await until(`location.href===${JSON.stringify(path)} && document.readyState==='complete' && !!document.querySelector('.card')`);
+  await search('旧摘记');
+  await click('.card .remove');
+  assert.ok(await evaluate("$('#deletion').open && document.activeElement.matches('#deletion .dismiss') && $('#deletePreview').textContent==='旧摘记'"));
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  await until("!$('#deletion').open");
+  assert.ok(await evaluate("!writes.length && !$('#reader').open"));
+  await click('[data-mode=list]');
+  await click('.card .remove');
+  await evaluate("writeFailure=true");
+  await click('#confirmDelete');
+  await until("!$('#deleteError').hidden");
+  assert.ok(await evaluate("$('#deletion').open && !writes.length && store['excerpts:v1:beta'].length===1"));
+  await evaluate("writeFailure=false; $('#confirmDelete').click(); $('#confirmDelete').click()");
+  await until("!$('#deletion').open && !$('#empty').hidden");
+  assert.deepEqual(await evaluate('writes'),[['excerpts:v1:beta']]);
+  assert.ok(await evaluate("!store['excerpts:v1:beta'].length && store['excerpts:v1:alpha'].some(r=>r.uid==='same') && store['excerpts:v1:side:abcd'].length===2"));
+  await search('早期侧聊');
+  await click('.read');
+  await click('#deleteCurrent');
+  await click('#confirmDelete');
+  await until("!$('#reader').open && !$('#empty').hidden");
+  assert.deepEqual(await evaluate("store['excerpts:v1:side:abcd'].map(r=>r.uid)"),['first']);
+  console.log('PASS 卡片取消、列表删除失败重试、阅读详情删除及主侧聊同 ID 隔离');
+
+  await search('分页测试');
+  await click('#select');
+  await click('#all');
+  await search('侧聊摘录');
+  await click('.read');
+  await click('#deleteSelected');
+  assert.ok(await evaluate("$('#deleteTitle').textContent.includes('43 条') && $('#deleteScope').textContent.includes('筛选外的 42 条')"));
+  await evaluate("change('excerpts:v1:alpha',store['excerpts:v1:alpha'])");
+  await until("!$('#deletion').open && !$('#deleteSelected').disabled");
+  assert.equal(await evaluate('writes.length'),2);
+  await click('#review');
+  await click('#deleteSelected');
+  await evaluate("store['excerpts:v1:alpha'].push({uid:'added',text:'其他窗口新建',unknown:true},null)");
+  await click('#confirmDelete');
+  await until("!$('#deletion').open && $('#selection').hidden");
+  assert.deepEqual(await evaluate('writes.at(-1).sort()'),['excerpts:v1:alpha','excerpts:v1:side:abcd']);
+  assert.ok(await evaluate(`store['excerpts:v1:alpha'].length===16 && store['excerpts:v1:alpha'].at(-2).unknown &&
+    store['excerpts:v1:alpha'].at(-1)===null && !store['excerpts:v1:alpha'].some(r=>r?.text.startsWith('分页测试')) &&
+    !store['excerpts:v1:side:abcd'].length && store['outline:v1:alpha'].rows[0].id==='p1' && store.privateSetting==='无关设置'`));
+  await search('');
+  await click('.card .remove');
+  await evaluate("store['excerpts:v1:alpha'][0].text='另一窗口更新'");
+  await click('#confirmDelete');
+  await until("!$('#deletion').open && $('.preview').textContent==='另一窗口更新'");
+  assert.equal(await evaluate('writes.length'),3);
+  await click('#select');
+  await click('#all');
+  await click('#deleteSelected');
+  await click('#confirmDelete');
+  await until("!$('#empty').hidden && !$('#empty a').hidden && $('#selection').hidden");
+  assert.deepEqual(await evaluate("store['excerpts:v1:alpha']"),[null]);
+  await send('Page.removeScriptToEvaluateOnNewDocument',{identifier});
+  console.log('PASS 跨页跨筛选批量删除、并发变更复核、保留新增和异常记录、清空最后一条摘记');
   await checkLibraryEntry(send,evaluate,until);
 }
 

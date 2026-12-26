@@ -76,6 +76,7 @@ Remember a table that compared interaction times, but forgot which chat it came 
 - **Open the library** from the bookmark below More in ChatGPT’s left sidebar, **Open library** in the Excerpts panel, or the extension icon in Chrome’s toolbar.
 - **Find a passage** with `⌘ K`, `Ctrl K` or `/`. Search full excerpts, chat names and available prompt previews. Filter by type, color or chat. Switch between grid and list views, then open a card and use the arrow keys to browse.
 - **Choose what to export** from the whole library, the filtered results or a selection across chats. Use **Review selection** to check your picks. You can leave out chat titles and links before sharing.
+- **Delete excerpts** with the trash icon on a card, list row or open excerpt. For several items, click **Select**, choose the excerpts and click **Delete selected**. Selections carry over when you change filters. Confirming permanently removes the local excerpts and their marks. Your ChatGPT messages and outline cache stay intact.
 - **Copy or download** Markdown, offline HTML, CSV, JSON or plain text. To paste several excerpts into a document, choose HTML in the [export dialog](docs/screenshots/library-export-en.png) and click **Copy rich text**. For a PDF, choose **Print / PDF** and save from the print dialog.
 
 The library reads saved excerpts from the current Chrome profile. Older excerpts may lack dates or links to a side chat’s parent, but you can still read them.

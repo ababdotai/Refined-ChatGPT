@@ -9,6 +9,7 @@
   --hover: light-dark(#f0f1f3,#323438);
   --active: light-dark(#e7efff,#223858);
   --accent: light-dark(#165ace,#8cbcff);
+  --danger: light-dark(#bd2727,#ff9595);
   --ring: light-dark(#3273e8,#9bc0ff);
   --radius: 12px;
   --rail: clamp(224px,19vw,264px);
@@ -47,7 +48,7 @@ mark { color:inherit; background:light-dark(#ffe599,#765806); border-radius:3px 
 .filters { flex:auto; padding:0 13px 16px; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin }
 .nav-row { width:100%; height:39px; justify-content:flex-start; gap:11px; padding:0 12px; margin:1px 0; color:var(--sub); font-weight:480 }
 .nav-row[aria-pressed=true],.nav-row[aria-pressed=true]:hover { background:var(--active); color:var(--accent); font-weight:600 }
-.nav-name,.origin span,.chip span,.kind { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.nav-name,.origin span,.chip span,.kind,.kind .type-name { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 .count { font-variant-numeric:tabular-nums; font-size:12px; margin-left:auto; color:var(--muted); padding-left:4px }
 [aria-pressed=true] .count { color:inherit }
 .filters section { margin:18px 6px 0; border-top:1px solid var(--line); padding:18px 0 0 }
@@ -98,7 +99,10 @@ kbd { flex:none; font-family:inherit; font-size:12px; border:1px solid var(--lin
 .chip svg { width:14px; height:14px }
 #selection { flex-wrap:wrap; padding:10px 13px; background:var(--sidebar); border:1px solid var(--line); border-radius:12px; margin-bottom:16px; font-size:13px }
 #selection label,.include { display:flex; gap:8px; align-items:center }
-#picked { color:var(--muted); margin-right:auto }
+.selection-info { display:flex; align-items:center; gap:10px; margin-right:auto }
+#picked { color:var(--muted) }
+#deleteSelected { color:var(--danger); white-space:nowrap; gap:5px }
+#deleteSelected svg { width:16px; height:16px }
 #warning { padding:12px; border-radius:10px; margin-bottom:18px; background:light-dark(#fff2e5,#482e18); color:light-dark(#923c00,#ffc999) }
 #feed { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,312px),1fr)); gap:16px }
 .card {
@@ -129,8 +133,9 @@ kbd { flex:none; font-family:inherit; font-size:12px; border:1px solid var(--lin
 .card-bottom button { width:29px; height:29px; z-index:2; color:var(--muted) }
 .card-bottom .icon:last-child { margin-right:-6px }
 .card-bottom button svg { width:16px; height:16px }
-.card-bottom button:last-child svg { width:18px; height:18px }
+.card-bottom button.open svg { width:18px; height:18px }
 .selecting .card-bottom button { display:none }
+button.remove:enabled:hover { color:var(--danger); background:color-mix(in srgb,var(--danger) 9%,var(--surface)) }
 .matrix { overflow:auto; max-width:100%; border-radius:9px; border:1px solid var(--line) }
 table { border-spacing:0; text-align:start; width:100%; font-size:14px }
 th,td { text-align:start; padding:8px 12px; line-height:1.55; border-bottom:1px solid var(--line) }
@@ -180,6 +185,14 @@ dialog[open],#download { display:flex; flex-direction:column; min-height:0 }
 #full pre { padding:15px; font-size:14px }
 #context:not(:empty) { margin-top:22px; border-top:1px solid var(--line); padding-top:14px; color:var(--muted); font-size:13px; line-height:1.75; overflow-wrap:anywhere }
 #context p { margin-top:6px }
+#deletion { width:min(412px,calc(100% - 28px)) }
+.delete-body { padding:22px 24px 0; overflow:auto; overflow-wrap:anywhere }
+#deleteScope,#deleteHint { margin-top:12px; color:var(--sub); line-height:1.65 }
+#deletePreview { margin-top:8px; padding:10px 12px; border-radius:10px; background:var(--sidebar) }
+#deleteError { margin-top:12px; color:var(--danger) }
+#deletion .dialog-actions { border:0; justify-content:flex-end; padding-top:20px }
+#confirmDelete { background:#c12b2b; border-color:transparent; color:#fff }
+#confirmDelete:enabled:hover { background:#aa2121 }
 #formats { width:min(530px,calc(100% - 28px)) }
 #formats .dismiss[type=button] { margin-right:auto }
 #formats .primary { margin-left:0 }
@@ -231,6 +244,9 @@ dialog[open],#download { display:flex; flex-direction:column; min-height:0 }
   .modes .icon { height:30px; width:34px }
   #feed { gap:12px }
   .dialog-bar,.dialog-actions,.reading { padding:14px }
+  .delete-body { padding:18px 16px 0 }
+  #selection { gap:6px; padding:8px 10px }
+  #selection .link { padding-inline:4px }
   .dialog-bar { gap:2px }
   #scope { margin:12px 14px 8px }
   .export-options { padding-inline:14px }
@@ -239,7 +255,19 @@ dialog[open],#download { display:flex; flex-direction:column; min-height:0 }
   #choices { gap:8px }
   #summary { font-size:12px; margin-top:3px }
 }
+@media (max-width:620px),(min-width:801px) and (max-width:925px) {
+  #selection { display:grid; grid-template-columns:auto 1fr auto }
+  .selection-info { grid-column:1 / -1; margin:0; justify-content:space-between }
+  #selection .link { justify-self:center; white-space:nowrap }
+  #selection #review { justify-self:start }
+  #selection #deleteSelected { justify-self:end }
+}
 @media (max-width:440px) {
+  #selection .link { font-size:12px }
+  :lang(en) #deleteSelected span { display:none }
+  #deleteSelected { min-width:30px; min-height:30px }
+  .dialog-bar h2 { overflow:hidden; margin-right:6px }
+  .dialog-bar .kind { font-size:14px }
   #select span,#export svg { display:none }
   #select { padding:0; width:36px }
   #reader .dialog-actions .primary { width:100%; margin:0 }
@@ -255,6 +283,7 @@ dialog[open],#download { display:flex; flex-direction:column; min-height:0 }
   #formats .action svg { display:none }
 }
 @media (max-width:365px) {
+  #reader #copy svg { display:none }
   #formats .dismiss[type=button] { display:none }
   #formats .dialog-actions .action { flex:auto }
 }
