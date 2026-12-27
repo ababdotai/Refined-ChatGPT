@@ -39,18 +39,22 @@
     return '# '+t('library')+'\n\n'+notes.map(note => {
       const name = escapeMD(source(note)).replace(/\s+/g,' ');
       const link = note.url ? '['+name+']('+note.url+')' : name;
-      return '## '+escapeMD(description(note))+'\n\n'+markdownBody(note)+(links ? '\n\n'+link : '');
+      const annotation = note.note ? '\n\n**'+t('myNote')+'**\n\n'+markdownBody({body:note.note}) : '';
+      return '## '+escapeMD(description(note))+'\n\n'+markdownBody(note)+annotation+(links ? '\n\n'+link : '');
     }).join('\n\n')+'\n';
   }
   function plain(notes,links) {
-    return notes.map(note => [description(note),note.text,links && source(note),links && note.url]
+    return notes.map(note => [description(note),note.text,note.note && t('myNote')+'\n'+note.note,links && source(note),links && note.url]
       .filter(Boolean).join('\n')).join('\n\n')+'\n';
   }
   function csv(notes,links) {
     const header = [tr('保存时间','Saved at'),tr('类型','Type'),tr('内容','Content'),tr('颜色','Color'),tr('笔型','Style')];
+    const annotated = notes.some(note => note.note);
+    if (annotated) header.push(t('myNote'));
     if (links) header.push(tr('来源对话','Chat'),tr('链接','URL'));
     const values = notes.map(note => {
       const row = [iso(note),note.label,note.text,note.ink && t(note.ink.color),note.ink && t(note.ink.line)];
+      if (annotated) row.push(note.note);
       if (links) row.push(source(note),note.url);
       return row;
     });
@@ -64,7 +68,7 @@
   }
   function json(notes,links) {
     return JSON.stringify({version:1,excerpts:notes.map(note => ({
-      kind:note.kind,text:note.text,createdAt:iso(note),...note.ink,preview:note.preview || undefined,
+      kind:note.kind,text:note.text,note:note.note || undefined,createdAt:iso(note),...note.ink,preview:note.preview || undefined,
       source:links ? {platform:note.source.platform,id:note.source.id,side:note.source.side,title:note.source.title,url:note.url || null} : undefined
     }))},null,2)+'\n';
   }
@@ -120,6 +124,10 @@
             content.style.textUnderlineOffset = '.3em';
           }
         }
+      }
+      if (note.note) {
+        add(article,'strong',t('myNote'));
+        add(article,'p',note.note).dir = 'auto';
       }
       if (links) {
         const credit = add(article,'footer');

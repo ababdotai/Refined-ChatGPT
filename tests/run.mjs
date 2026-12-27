@@ -58,6 +58,7 @@ for (const size of [16,32,48,128]) {
 }
 const unpacked = process.argv.includes('--mv3');
 const nativeOnly = process.argv.includes('--native');
+const notesOnly = process.argv.includes('--notes');
 const extension = fileURLToPath(new URL('../extension',import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'refined-chatgpt-'));
 const browser = spawn(process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -155,11 +156,12 @@ try {
   await send('Network.enable');
   if (unpacked) await checkUnpacked(send,evaluate);
   else {
-    if (!nativeOnly && !process.argv.includes('--edges')) await checkPlatforms(send,evaluate,dir);
-    await checkEdges(send,evaluate,mkdtempSync(join(dir,'edges-')),nativeOnly);
+    if (!notesOnly && !nativeOnly && !process.argv.includes('--edges')) await checkPlatforms(send,evaluate,dir);
+    await checkEdges(send,evaluate,mkdtempSync(join(dir,'edges-')),{nativeOnly,notesOnly});
+    if (notesOnly) await checkLibrary(send,evaluate,dir);
   }
   assert.deepEqual(unexpected, []);
-  if (!unpacked && !nativeOnly && !process.argv.includes('--platforms') && !process.argv.includes('--edges')) await checkExisting();
+  if (!unpacked && !nativeOnly && !notesOnly && !process.argv.includes('--platforms') && !process.argv.includes('--edges')) await checkExisting();
 } finally {
   if (browser.pid && browser.exitCode === null && browser.signalCode === null) {
     const closed = once(browser, 'exit');
@@ -183,8 +185,9 @@ async function checkExisting() {
   for (const row of results) console.log(row);
   assert.equal(results.filter(s => s.startsWith('FAIL')).length, 0);
   assert.ok(await evaluate(`[...document.querySelectorAll('#thread [data-refined-chatgpt-copy]')].every(host=>{
-    const icons=roots.get(host).querySelectorAll('.main > img:first-child');
-    return icons.length === 2 && [...icons].every(img=>img.naturalWidth===48 && img.alt==='');
+    const icons=roots.get(host).querySelectorAll('.main > svg:first-child');
+    return icons.length===2 && !roots.get(host).querySelector('.main img') &&
+      [...icons].every(svg=>svg.getAttribute('aria-hidden')==='true' && svg.querySelector('path')?.getTotalLength()>12);
   })`));
   await click('.feishu');
   await evaluate(`waitForCall(1)`);

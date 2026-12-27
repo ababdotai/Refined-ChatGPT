@@ -1,10 +1,11 @@
-// 只在用户点击「摘记」或选定样式时保存选区。正文定位使用消息标识、文字偏移和滚动位置。
+// 用户确认摘记、选定样式或保存想法时才写入。正文定位使用消息标识、文字偏移和滚动位置。
 (() => {
   'use strict';
   const sites = globalThis.RefinedChatGPTPlatforms;
   const {t,excerptFailure} = globalThis.RefinedChatGPTI18n;
   const ink = globalThis.RefinedChatGPTExcerptStyle;
-  const {storage,logoURL,expired} = globalThis.RefinedChatGPTContext;
+  const notes = globalThis.RefinedChatGPTNotes;
+  const {storage,expired} = globalThis.RefinedChatGPTContext;
   const {prompt,assistant,thought,thoughtText,excluded,viewport} = globalThis.RefinedChatGPTMessages;
   const controlsOrHidden = excluded + ',input,textarea,button,[role="button"],[role="toolbar"],nav,dialog,[hidden],[inert],' +
     '[aria-hidden="true"],.sr-only,.hidden,script,style,[data-refined-chatgpt-copy],[data-selection-popup]';
@@ -101,7 +102,7 @@
   }
   function findAction(candidates,rect,clip,marked) {
     for (const el of candidates) {
-      if (el.hasAttribute('data-refined-chatgpt-excerpt')) continue;
+      if (el.matches('[data-refined-chatgpt-excerpt],[data-refined-chatgpt-write-note]')) continue;
       if (!marked && ![el.getAttribute('aria-label'),el.title,el.textContent].some(label => label && menuLabel.test(label.trim()))) continue;
       if (el.closest('nav,[hidden],[inert],[aria-hidden="true"],[data-refined-chatgpt-copy]') ||
           !el.checkVisibility({visibilityProperty:true})) continue;
@@ -122,7 +123,12 @@
       let first = el;
       while (first.parentElement !== group && first.parentElement.childElementCount === 1 &&
              !/flex|grid/.test(getComputedStyle(first.parentElement).display)) first = first.parentElement;
-      return {el,first};
+      // 菜单末尾可能有隐藏的占位或 Portal。只用可见的原生操作判断是否同排。
+      const row=first.parentElement;
+      const items=[...row.querySelectorAll(controls)].filter(item=>
+        !item.closest('[data-refined-chatgpt-excerpt],[data-refined-chatgpt-write-note]') &&
+        item.offsetWidth && item.offsetHeight && item.checkVisibility({visibilityProperty:true}));
+      return {el,first,row,items,shell:group};
     }
   }
 
@@ -155,27 +161,29 @@
       threadNodes,scope,signal});
     let session, action, caption, arrow, menuUid, palette, paletteBar, timer, feedbackTimer, hideTimer, selecting = false;
     let tracked, menuFrame, failure, pendingPath, menuShell;
-    const marker='[data-refined-chatgpt-excerpt]';
+    let noteAction, noteCaption, tray, removeDraft;
+    const marker='[data-refined-chatgpt-excerpt],[data-refined-chatgpt-write-note],[data-refined-chatgpt-selection]';
+    const ours = el => el===action || el===noteAction || el===tray;
+    // 旧浮层已经被移除时，变量 tray 可能已指向新的浮层。忽略这次拆卸，避免反复试插。
+    const moved = el => ours(el) || (!el.isConnected && el.matches?.(marker));
     function removeClones() {
-      for (const copy of document.querySelectorAll(marker)) if (copy!==action) copy.remove();
+      for (const copy of document.querySelectorAll(marker)) if (!ours(copy)) copy.remove();
     }
     const layout = new ResizeObserver(scheduleMenu);
     const observer = new MutationObserver(records => {
       if (!tracked) return;
-      if (adapters) {
-        // 移动带图标的按钮会令内容块重新检查图片、更新书签的 aria-label。
-        // 这些扩展自己的更新不应再次触发「试插入 → 回退」。
-        if (action?.isConnected) records=records.filter(record=>
-          !element(record.target)?.closest('[data-refined-chatgpt-figure],[data-refined-chatgpt-copy],'+marker) &&
-          (record.type!=='childList' || [...record.addedNodes,...record.removedNodes].some(node=>node!==action)));
-        if (!records.length) return;
-        if (records.some(r=>r.addedNodes.length)) removeClones();
-      }
-      const needsMount = !action?.isConnected || action.popover;
+      // 移动带图标的按钮会令内容块重新检查图片、更新书签的 aria-label。
+      // 这些扩展自己的更新不应再次触发「试插入 → 回退」。
+      if (action?.isConnected && noteAction?.isConnected) records=records.filter(record=>
+        !element(record.target)?.closest('[data-refined-chatgpt-figure],[data-refined-chatgpt-copy],'+marker) &&
+        (record.type!=='childList' || [...record.addedNodes,...record.removedNodes].some(node=>!moved(node))));
+      if (!records.length) return;
+      if (adapters && records.some(r=>r.addedNodes.length)) removeClones();
+      const needsMount = !action?.isConnected || !noteAction?.isConnected || !!tray;
       const menuChanged = records.some(record => {
         const target = element(record.target);
         if (!target) return false;
-        if (action?.contains(target) || target === palette) return false;
+        if (action?.contains(target) || noteAction?.contains(target) || target === palette || target === tray) return false;
         if (needsMount && adapters && (adapters.menuText(target) ||
             [...record.addedNodes].some(adapters.menuText))) return true;
         if (adapters && (menuShell?.contains(target) || target.closest(controls) ||
@@ -186,11 +194,11 @@
           return target.matches(controls) || target.contains(action) || (needsMount && target.querySelector(popup));
         }
         return [...record.addedNodes,...record.removedNodes].some(node =>
-          node.nodeType === Node.ELEMENT_NODE && node !== action && (node.matches(controls) || node.querySelector(controls)));
+          node.nodeType === Node.ELEMENT_NODE && !ours(node) && (node.matches(controls) || node.querySelector(controls)));
       });
       // 页面可能在自己的动画帧内才挂载菜单。此时再排一帧会先画出窄菜单，
       // 随后整个操作行横移。首次插入、重建和从独立按钮切换都在本次绘制前完成。
-      if (needsMount && (menuChanged || (action && !action.isConnected))) showMenu();
+      if (needsMount && (menuChanged || (action && (!action.isConnected || !noteAction.isConnected)))) showMenu();
       else if (menuChanged || records.some(record => record.target.contains(tracked.root))) scheduleMenu();
     });
     function receive(value,initial=false) {
@@ -210,6 +218,7 @@
     function navigate(cacheKey) {
       const key = cacheKey?.replace(/^outline:/,'excerpts:');
       if (session && session.path === sites.session() && session.key === key) return;
+      removeDraft?.();
       const resume = pendingPath === sites.session();
       const initial=!!sites.adapter && !session && sites.session()===initialPath;
       dismiss();
@@ -239,8 +248,9 @@
     async function apply(current,transform) {
       const {key} = current;
       const old = key ? await storage.get(key) : current.rows;
-      if (session !== current || current.path !== sites.session()) return;
-      const previous = Array.isArray(old) ? old : [];
+      if (session !== current || current.path !== sites.session()) return false;
+      if (old != null && !Array.isArray(old)) throw new notes.Changed();
+      const previous = old || [];
       const rows = transform(previous);
       // 文字与内容块共用这条写入路径。只为新建的记录补充来源，改笔型时保留原时间。
       if (key && rows.length > previous.length) {
@@ -248,9 +258,14 @@
       }
       if (key) await storage.set({[key]:rows});
       if (session === current && JSON.stringify(current.rows) !== JSON.stringify(rows)) receive(rows);
+      return true;
     }
-    function remove(uid) {
-      return write(rows => rows.filter(row => row.uid !== uid));
+    function remove(uid,expected = '') {
+      return write(rows => {
+        const matches = rows.filter(row => row.uid === uid);
+        if (matches.length > 1 || notes.text(matches[0]) !== expected) throw new notes.Changed();
+        return rows.filter(row => row.uid !== uid);
+      });
     }
     function restyle(uid,patch) {
       return write(rows => rows.map(row => row.uid === uid ? {...row,...patch} : row));
@@ -267,6 +282,7 @@
       if (!action) return;
       caption.textContent = t(key);
       action.setAttribute('aria-label',t(key));
+      if (!failure) action.title = caption.textContent+' · '+t('excerptStyle');
     }
     function endOffset(root,range) {
       const prefix = range.cloneRange();
@@ -334,8 +350,12 @@
     }
     function updateAction(selected) {
       clearFailure();
-      menuUid = selectedExcerpt(selected)?.uid;
+      const saved = selectedExcerpt(selected);
+      menuUid = saved?.uid;
       label(menuUid ? 'removeExcerpt' : 'saveExcerpt');
+      const key = notes.text(saved) ? 'editNote' : 'writeNote';
+      noteCaption.textContent = noteAction.title = t(key);
+      noteAction.setAttribute('aria-label',t(key));
     }
     function clearFailure() {
       if (!failure) return;
@@ -382,9 +402,11 @@
     async function deleteSelected() {
       const target = action;
       hidePalette();
-      if (selectedExcerpt()?.uid !== menuUid) return updateAction();
+      const saved = selectedExcerpt();
+      if (saved?.uid !== menuUid) return updateAction();
+      if (notes.text(saved) && !window.confirm(t('noteDeleteBoth'))) return;
       try {
-        await remove(menuUid);
+        await remove(menuUid,notes.text(saved));
         if (target === action) feedback('removedExcerpt');
       } catch (error) {
         if (target === action) failed(error,'excerptDeleteError');
@@ -395,6 +417,8 @@
       if (!selected || session?.path !== sites.session()) return dismiss();
       const row = selectedRow(selected);
       const saved = selectedExcerpt(selected);
+      if (patch) session.ink = {...ink.styleOf(saved || session.ink),...patch};
+      const style = ink.styleOf(session.ink);
       const editing = menuUid && !feedbackTimer;
       if (failure && editing && saved?.uid !== menuUid) return updateAction(selected);
       const target = action;
@@ -402,7 +426,7 @@
         await write(rows => {
           const old = rows.find(other => saved ? other.uid === saved.uid : samePassage(row,other));
           if (old) return rows.map(entry => entry === old ? {...old,...patch,chapter:row.chapter || old.chapter} : entry);
-          return [{uid:crypto.randomUUID(),...row,...ink.styleOf(patch)},...rows];
+          return [{uid:crypto.randomUUID(),...row,...style},...rows];
         });
         if (target !== action) return;
         if (editing && failure) feedback('styleSaved');
@@ -411,6 +435,41 @@
       } catch (error) {
         if (target === action) failed(error,editing ? 'styleError' : 'excerptError',patch);
       }
+    }
+    // 聚焦输入框会折叠原生选区。打开前只取定位快照，点保存时才新建或更新。
+    function editNote(saved,passage,anchor) {
+      const current = session;
+      if (!current || current.path !== sites.session()) return;
+      if (!notes.ready()) return;
+      const range = passage && tracked.range.cloneRange();
+      const root = tracked?.root;
+      const row = saved || {...passage,...ink.styleOf(current.ink)};
+      dismiss();
+      if (range) getSelection().removeAllRanges();
+      // 临时绘制只持续到气泡关闭，取消、切换话题和脚本卸载都不保留标记。
+      function preview(style) {
+        removeDraft?.();
+        removeDraft = null;
+        if (style && CSS.highlights && session===current && root.isConnected && !range.collapsed) {
+          removeDraft = addMark('refined-chatgpt-excerpt-'+style.line+'-'+style.color,range);
+        }
+      }
+      notes.open(row,async (value,style) => {
+        if (session !== current || signal.aborted) throw new notes.Changed();
+        const written = await write(rows => {
+          if (saved) return notes.update(rows,saved,value);
+          const matches = rows.filter(other => samePassage(passage,other));
+          if (!matches.length) {
+            return [{uid:crypto.randomUUID(),...passage,...style,note:value},...rows];
+          }
+          // 先选颜色后立即写想法时，样式写入可能还在队列中。
+          if (matches.length !== 1 || notes.text(matches[0])) throw new notes.Changed();
+          return notes.update(rows,matches[0],value);
+        });
+        if (!written) throw new notes.Changed();
+        if (!saved) current.ink = style;
+      },{temporary:!current.key,anchor:range || anchor,preview:saved ? null : preview,
+        bounds:range && (()=>root.isConnected && viewport(scrollParent(root),root))});
     }
     function hidePalette() {
       clearTimeout(hideTimer);
@@ -461,7 +520,7 @@
       const saved = selectedExcerpt(selected);
       // 连续点线型和颜色时，首次写入可能还未完成。失败后仍要能恢复两次选择。
       let changes = {};
-      const bar = paletteBar = ink.picker(saved,patch => {
+      const bar = paletteBar = ink.picker(saved || session.ink,patch => {
         changes = {...changes,...patch};
         save(changes);
       });
@@ -518,44 +577,58 @@
       feedbackTimer = null;
       observer.disconnect();
       clearFailure();
+      detach();
+      action = noteAction = noteCaption = null;
+    }
+    function detach() {
+      tray?.remove();
+      tray = null;
       action?.remove();
-      action = null;
+      noteAction?.remove();
     }
     function createAction(selected) {
       action = document.createElement('button');
       action.type = 'button';
       action.setAttribute('data-refined-chatgpt-excerpt','');
       action.lang = globalThis.RefinedChatGPTI18n.locale;
-      if (logoURL) {
-        const logo = document.createElement('img');
-        logo.alt = '';
-        logo.draggable = false;
-        logo.style.cssText = 'display:inline-block;width:16px;height:16px;vertical-align:-3px;margin-inline-end:4px;flex:none;pointer-events:none';
-        logo.addEventListener('error', () => logo.remove());
-        logo.src = logoURL;
-        action.append(logo);
-      }
+      icon(action,'excerpts');
       caption = document.createElement('span');
       arrow = document.createElement('span');
       arrow.style.cssText = 'display:inline-block;width:6px;height:6px;margin:0 3px 0 7px;border:solid currentColor;border-width:1.4px 0 0 1.4px;opacity:.7';
       arrow.setAttribute('aria-hidden','true');
       action.append(caption,arrow);
-      action.title = t('excerptStyle');
+      noteAction = document.createElement('button');
+      noteAction.type = 'button';
+      noteAction.lang = action.lang;
+      noteAction.setAttribute('data-refined-chatgpt-write-note','');
+      noteAction.setAttribute('aria-haspopup','dialog');
+      icon(noteAction,'writeNote');
+      noteCaption = document.createElement('span');
+      noteAction.append(noteCaption);
+      noteAction.addEventListener('pointerenter',hidePalette);
+      noteAction.addEventListener('click',event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.isTrusted || event.currentTarget !== noteAction) return;
+        const current = selection();
+        if (!current || current.root !== tracked?.root || current.text !== tracked.text) return dismiss();
+        editNote(selectedExcerpt(current),selectedRow(current));
+      });
       action.setAttribute('aria-expanded','false');
       clearTimeout(feedbackTimer);
       feedbackTimer = null;
       updateAction(selected);
-      for (const type of ['pointerdown','mousedown']) action.addEventListener(type, e => {
+      for (const el of [action,noteAction]) for (const type of ['pointerdown','mousedown']) el.addEventListener(type, e => {
         e.preventDefault();
         e.stopPropagation();
       });
       action.addEventListener('pointerenter',event => {
         if (!event.isTrusted || event.pointerType !== 'mouse') return;
-        if (!event.currentTarget.popover) event.currentTarget.style.backgroundColor = 'color-mix(in srgb,currentColor 8%,transparent)';
+        if (!tray) event.currentTarget.style.backgroundColor = 'color-mix(in srgb,currentColor 8%,transparent)';
         openPalette();
       });
       action.addEventListener('pointerleave',event => {
-        if (!event.currentTarget.popover) event.currentTarget.style.removeProperty('background-color');
+        if (!tray) event.currentTarget.style.removeProperty('background-color');
         leavePalette();
       });
       action.addEventListener('keydown',event => {
@@ -583,79 +656,96 @@
       });
     }
     const nativeWidths = new WeakMap();
-    function joinSelection({row,el,items,shell},clip) {
+    function resetButtons() {
+      detach();
+      for (const button of [action,noteAction]) {
+        button.removeAttribute('style');
+        button.removeAttribute('data-refined-label-fit');
+        button.className = '';
+      }
+      action.dataset.refinedChatgptExcerpt = '';
+    }
+    // 先收间距，再去掉装饰图标，两个操作始终有可见文字。
+    function fitLabels(fits) {
+      for (const mode of ['', 'compact', 'text']) {
+        for (const button of [action,noteAction]) {
+          if (mode) button.dataset.refinedLabelFit=mode;
+          else button.removeAttribute('data-refined-label-fit');
+        }
+        if (fits()) return true;
+      }
+      return false;
+    }
+    function joinSelection({row,el,items,shell,first},clip) {
       if (!row) return false;
+      if (first && noteAction.nextElementSibling!==first) {
+        // ChatGPT 主聊与侧聊可能并存，只清理当前菜单里的克隆。
+        for (const child of [...row.children]) if (child.matches(marker) && !ours(child)) child.remove();
+      }
       for (const item of items) {
         if (action.parentElement!==row || !nativeWidths.has(item)) nativeWidths.set(item,item.offsetWidth);
       }
-      if (row.firstElementChild!==action || action.popover) {
-        action.remove();
-        action.removeAttribute('popover');
-        action.removeAttribute('style');
-        action.className='';
+      if ((first ? noteAction.nextElementSibling!==first : row.firstElementChild!==action) ||
+          action.nextElementSibling!==noteAction) {
+        resetButtons();
         action.dataset.refinedChatgptExcerpt='inline';
-        row.prepend(action);
+        if (first) {
+          action.className=noteAction.className=el.className;
+          first.before(action,noteAction);
+        } else row.prepend(action,noteAction);
       }
       const css=getComputedStyle(el);
-      Object.assign(action.style,{color:css.color,font:css.font,height:css.height,
-        paddingInline:parseFloat(css.paddingInlineStart)>=5?css.paddingInline:'8px',
-        borderStartStartRadius:css.borderStartStartRadius,borderEndStartRadius:css.borderEndStartRadius});
-      // 核对首项与原有各项。不能只看首项是否可见，末项可能已经在裁剪区外。
+      for (const button of [action,noteAction]) Object.assign(button.style,{
+        color:css.color,font:css.font,fontFamily:css.fontFamily,fontSize:css.fontSize,
+        height:css.height,paddingInline:parseFloat(css.paddingInlineStart)>=5?css.paddingInline:'8px'
+      });
+      Object.assign(action.style,{borderStartStartRadius:css.borderStartStartRadius,borderEndStartRadius:css.borderEndStartRadius});
+      // 两个入口必须同排，同时保留每个原生项的宽度和点击区域。
       const fits=()=>{
-        const box=action.getBoundingClientRect(), pane=shell.getBoundingClientRect();
-        if (!box.width || box.left<clip.left || box.right>clip.right || box.top<0 || box.bottom>innerHeight ||
-            box.left<pane.left-1 || box.right>pane.right+1 || box.bottom>pane.bottom+1 || box.top<pane.top-1) return false;
+        const box=action.getBoundingClientRect(), note=noteAction.getBoundingClientRect(), pane=shell.getBoundingClientRect();
+        if (!box.width || !note.width || box.left<clip.left || note.right>clip.right || box.top<0 || box.bottom>innerHeight ||
+            box.left<pane.left-1 || note.right>pane.right+1 || box.bottom>pane.bottom+1 || box.top<pane.top-1 ||
+            note.left<box.right-1 || Math.abs(note.top-box.top)>3) return false;
         return items.every(item=>{
           const r=item.getBoundingClientRect();
           return r.left>=clip.left && r.right<=Math.min(clip.right,pane.right+1) && r.width>=8 && r.height>0 &&
-            item.offsetWidth>=nativeWidths.get(item)-1 && item.scrollWidth<=item.clientWidth+1 &&
-            Math.abs((r.top+r.bottom-box.top-box.bottom)/2)<6 &&
-            r.left>=box.right-1;
+            item.offsetWidth>=nativeWidths.get(item) && item.scrollWidth<=item.clientWidth+1 &&
+            Math.abs((r.top+r.bottom-box.top-box.bottom)/2)<6 && r.left>=note.right-1;
         });
       };
       const shift='data-refined-excerpt-shift';
       shell.removeAttribute(shift);
-      caption.hidden=false;
-      if (fits()) return true;
-      // 贴右侧的浮层有时只按原按钮宽度定位。左侧空间充足时临时向左让出一项，
-      // 不改写宿主的行内样式、定位变换或按钮事件。固定宽度容器仍须通过原尺寸检查。
-      const pane=shell.getBoundingClientRect(), width=action.offsetWidth;
-      const cssShell=getComputedStyle(shell);
-      if (pane.left-width>clip.left+4 && pane.right>=clip.right-20 &&
-          ['fixed','absolute'].includes(cssShell.position) && parseFloat(cssShell.marginLeft)===0) {
-        shell.setAttribute(shift,String(-width));
+      const fitOrShift = () => {
         if (fits()) return true;
-        shell.removeAttribute(shift);
-      }
-      caption.hidden=true;
-      action.style.paddingInline='5px';
-      return fits();
+        const pane=shell.getBoundingClientRect();
+        // 原生浮层可能略超出聊天栏左边界；先把整组移回栏内，保持原来的上下关系。
+        const leftRoom=Math.floor(pane.left-clip.left-4);
+        const delta=leftRoom<0 ? -leftRoom : pane.right>=clip.right-20 ?
+          -Math.min(action.offsetWidth+noteAction.offsetWidth,leftRoom) : 0;
+        const cssShell=getComputedStyle(shell);
+        if (delta && ['fixed','absolute'].includes(cssShell.position) && parseFloat(cssShell.marginLeft)===0) {
+          shell.setAttribute(shift,String(delta));
+          if (fits()) return true;
+          shell.removeAttribute(shift);
+        }
+        return false;
+      };
+      return fitLabels(fitOrShift);
     }
-    function attachAction(native) {
-      if (action.isConnected && (native ? action.nextElementSibling === native.first : action.matches(':popover-open'))) return;
-      action.remove();
-      action.removeAttribute('popover');
-      action.removeAttribute('style');
-      action.className = '';
-      caption.hidden=false;
-      action.dataset.refinedChatgptExcerpt='';
-      if (native) {
-        const style = getComputedStyle(native.el);
-        action.className = native.el.className;
-        Object.assign(action.style,{
-          font:style.font,color:style.color,height:style.height,paddingInline:style.paddingInline,
-          whiteSpace:'nowrap',cursor:'pointer',flex:'none',borderStartEndRadius:'0',borderEndEndRadius:'0',
-          borderInlineEnd:'1px solid color-mix(in srgb,currentColor 10%,transparent)'
-        });
-        native.first.before(action);
-      } else {
-        // 没有原生选区菜单时，紧贴选区展示独立按钮。原生菜单迟到时会移入其中。
-        action.popover = 'manual';
-        action.style.cssText = 'position:fixed;inset:auto;margin:0;cursor:pointer;font:500 14px/1.4 system-ui;padding:6px 11px;border-radius:9px;border:1px solid #8883;color-scheme:var(--refined-chatgpt-scheme,light dark);background:light-dark(white,#303030);color:light-dark(#171717,#fafafa);box-shadow:0 3px 12px #0002';
-        if (adapters) Object.assign(action.style,{alignItems:'center',whiteSpace:'nowrap',maxWidth:Math.max(40,innerWidth-12)+'px'});
-        document.body.append(action);
-        action.showPopover();
+    function attachTray() {
+      if (tray?.matches(':popover-open') && tray.firstElementChild===action && action.nextElementSibling===noteAction) return;
+      // 缺少原生菜单时共用一个浮层，站点菜单迟到时，将两个入口一起移过去。
+      resetButtons();
+      tray = document.createElement('div');
+      tray.setAttribute('data-refined-chatgpt-selection','');
+      tray.popover = 'manual';
+      tray.style.cssText = 'position:fixed;inset:auto;margin:0;display:flex;align-items:center;padding:0;font:500 14px/1.4 system-ui;border-radius:10px;border:1px solid #8883;color-scheme:var(--refined-chatgpt-scheme,light dark);background:light-dark(white,#303030);color:light-dark(#171717,#fafafa);box-shadow:0 3px 12px #0002';
+      for (const button of [action,noteAction]) {
+        button.style.cssText='position:relative;display:inline-flex;align-items:center;cursor:pointer;white-space:nowrap;font:inherit;color:inherit;background:inherit;border:0;border-radius:0;padding:7px 10px;margin:0';
       }
+      tray.append(action,noteAction);
+      document.body.append(tray);
+      tray.showPopover();
     }
     function showMenu() {
       cancelAnimationFrame(menuFrame);
@@ -670,13 +760,13 @@
         hidePalette();
         menuShell?.removeAttribute('data-refined-excerpt-shift');
         failure?.tip.remove();
-        action?.remove();
+        detach();
         return;
       }
       const native = nativeAction(rect,clip);
       if (!native && timer && !action) return;
       if (!action) createAction(tracked);
-      if (adapters && menuShell!==native?.shell) {
+      if (menuShell!==native?.shell) {
         if (menuShell) {
           layout.unobserve(menuShell);
           menuShell.removeAttribute('data-refined-excerpt-shift');
@@ -684,13 +774,15 @@
         menuShell=native?.shell;
         if (menuShell) layout.observe(menuShell);
       }
-      const joined=adapters && native && joinSelection(native,clip);
+      const joined=native && joinSelection(native,clip);
       if (!joined) {
         menuShell?.removeAttribute('data-refined-excerpt-shift');
-        attachAction(adapters ? null : native);
+        attachTray();
       }
-      if (action.popover) {
-        const {width,height} = action.getBoundingClientRect();
+      if (tray) {
+        tray.style.maxWidth=clip.width-12+'px';
+        fitLabels(()=>tray.scrollWidth<=tray.clientWidth && action.offsetTop===noteAction.offsetTop);
+        const {width,height} = tray.getBoundingClientRect();
         let left=Math.max(clip.left+6,Math.min(rect.left,clip.right-width-6));
         let top=Math.max(6,rect.top > height+8 ? rect.top-height-6 : Math.min(innerHeight-height-6,rect.bottom+6));
         const avoid=menuShell?.getBoundingClientRect();
@@ -703,8 +795,8 @@
           const below=Math.max(rect.bottom,avoid.bottom)+6;
           top=below+height<innerHeight-5 ? below : Math.max(5,Math.min(rect.top,avoid.top)-height-6);
         }
-        action.style.left=left+'px';
-        action.style.top=top+'px';
+        tray.style.left=left+'px';
+        tray.style.top=top+'px';
       }
       positionPalette(rect,clip);
     }
@@ -712,7 +804,7 @@
       if (tracked && !menuFrame) menuFrame = requestAnimationFrame(showMenu);
     }
     function selectedTextChanged() {
-      if (selecting) return;
+      if (selecting || document.activeElement?.hasAttribute('data-refined-chatgpt-note')) return;
       const selected = selection();
       // pointerup 后浏览器可能再次通知完全相同的选区，不重复拆装按钮。
       if (selected && tracked && selected.root === tracked.root && selected.text === tracked.text &&
@@ -741,7 +833,7 @@
     document.addEventListener('selectionchange',selectedTextChanged,{signal});
     document.addEventListener('pointerdown', e => {
       // 原生按钮按下时保留菜单宽度，避免松手前布局移动导致点击落空。
-      if (e.target === palette || action?.contains(e.target) || (action && !action.popover && action.parentElement?.contains(e.target))) return;
+      if (e.target === palette || action?.parentElement?.contains(e.target) || e.target.hasAttribute?.('data-refined-chatgpt-note')) return;
       selecting = true;
       dismiss();
     },{capture:true,signal});
@@ -888,6 +980,7 @@
     }
     signal.addEventListener('abort',() => {
       session = null;
+      removeDraft?.();
       unwatch?.();
       dismiss();
       mutations.disconnect();
@@ -895,6 +988,6 @@
       clearFlash();
       for (const remove of active) remove();
     });
-    return {navigate,remove,locate,flash,restyle,syncHighlights,rootFor:row => visible.get(row.uid)?.root};
+    return {navigate,remove,locate,flash,restyle,editNote,syncHighlights,rootFor:row => visible.get(row.uid)?.root};
   };
 })();

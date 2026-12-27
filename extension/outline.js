@@ -7,6 +7,7 @@
   const cacheAPI = globalThis.RefinedChatGPTOutlineCache;
   const {t} = i18n;
   const ink = globalThis.RefinedChatGPTExcerptStyle;
+  const notes = globalThis.RefinedChatGPTNotes;
   const library = globalThis.RefinedChatGPTLibrary;
   const messages = globalThis.RefinedChatGPTMessages;
   const {prompt,viewport,sideChat,rightPane} = messages;
@@ -327,6 +328,12 @@
       overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;line-height:1.7;text-align:start}
     .quote span{text-underline-offset:3px;text-decoration-skip-ink:none}
     .quote mark{box-shadow:inset 0 0 0 1px #b88b274a}
+    .excerpt .write-note{grid-column:1/-1;justify-content:start;min-width:0;justify-self:start;
+      max-width:100%;padding:4px 7px;border-radius:9px;font-size:12px;color:var(--muted);text-align:start}
+    .excerpt .write-note svg{width:17px;height:17px;flex:none}
+    .excerpt .write-note.filled{background:var(--hover);color:var(--ink);margin:1px 0 5px}
+    .write-note span{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;
+      -webkit-box-orient:vertical;overflow:hidden;white-space:pre-line;line-height:1.55}
     .ink-edit,.remove{color:var(--muted);margin-top:2px;min-width:30px}
     .ink-edit svg{width:18px;height:18px}
     .ink-edit[aria-expanded=true]{background:var(--active);color:var(--ink)}
@@ -385,6 +392,7 @@
   `;
 
   const paths = {
+    writeNote:notes.pen,
     library:'M4 5v14m4-14v14m4-14v14m3-13 5 12',
     ...ink.blockIcons,
     excerpts:'M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4zM9 8h6M9 11h4',
@@ -1262,8 +1270,10 @@
       const item = chapterOf(entry);
       const title = item?.text || t('unloadedTurn');
       const hit = entry.text.toLowerCase().indexOf(query);
+      const annotation = notes.text(entry);
+      const noteHit = annotation.toLowerCase().indexOf(query);
       const source = entry.thought ? t('thoughtLabel') : '';
-      if (hit < 0 && !title.toLowerCase().includes(query) && !source.toLowerCase().includes(query)) continue;
+      if (hit < 0 && noteHit < 0 && !title.toLowerCase().includes(query) && !source.toLowerCase().includes(query)) continue;
       const key = item || entry.chapter?.id || entry.id || entry.hint || entry.uid;
       if (!groups.has(key)) {
         const chapter = element('section',excerptsList,'chapter');
@@ -1317,16 +1327,25 @@
             remove.classList.remove('confirm');
             remove.replaceChildren();
             icon(remove,'remove');
-            describe(remove,'removeExcerpt');
+            describe(remove,annotation ? 'noteRemoveBoth' : 'removeExcerpt');
           },3000);
           return;
         }
         try {
-          await excerpts.remove(entry.uid);
+          await excerpts.remove(entry.uid,annotation);
           note.hidden = true;
         } catch (error) { excerptFailed(error,'excerptDeleteError'); }
       },'remove');
-      describe(remove,'removeExcerpt');
+      describe(remove,annotation ? 'noteRemoveBoth' : 'removeExcerpt');
+      const write = button(row,'write-note',() => excerpts.editNote(entry,null,write),'writeNote');
+      write.setAttribute('aria-haspopup','dialog');
+      describe(write,annotation ? 'editNote' : 'writeNote');
+      if (annotation) {
+        write.classList.add('filled');
+        const preview = element('span',write);
+        preview.dir = 'auto';
+        renderExcerpt(preview,annotation,noteHit,query,86);
+      } else write.append(t('writeNote'));
       if (editing === entry.uid) showEditor(row,entry,edit);
     }
     if (!excerptsList.querySelector('.ink-tools')) editing = null;
@@ -1878,7 +1897,7 @@
     }, {capture:true,signal});
   }
   document.addEventListener('pointerdown', e => {
-    if (!panel.hidden && !pinned && e.target !== host) expand(false, false);
+    if (!panel.hidden && !pinned && e.target !== host && !e.target.hasAttribute?.('data-refined-chatgpt-note')) expand(false, false);
   }, {capture:true,signal});
   window.addEventListener('scroll', e => {
     if (!items.length || frame) return;

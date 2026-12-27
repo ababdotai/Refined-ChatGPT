@@ -103,10 +103,28 @@ export async function checkUnpacked(send,evaluate) {
     assert.ok(await ui.read('$(".excerpts").hidden'));
     await evaluate('getSelection().selectAllChildren(document.querySelector(".passage"))');
     await until('!!document.querySelector("'+button+'")');
-    const pos=await evaluate(`(()=>{const r=document.querySelector('${button}').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
+    const peer=button+' + [data-refined-chatgpt-write-note]';
+    await until('!!document.querySelector("'+peer+'")');
+    const pos=await evaluate(`(()=>{const r=document.querySelector('${peer}').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
     for(const type of ['mousePressed','mouseReleased']) await send('Input.dispatchMouseEvent',{type,...pos,button:'left',clickCount:1});
+    await until('!!document.querySelector("[data-refined-chatgpt-note]:popover-open")');
+    const draft=await outlineControls(send,settle,'[data-refined-chatgpt-note]');
+    assert.ok(await draft.read('!this.querySelector(":modal") && this.activeElement===$("textarea")'));
+    assert.ok(await ui.read('$(".excerpts").hidden'));
+    await send('Input.insertText',{text:'MV3 个人想法'});
+    await draft.click('.save');
+    await until('!document.querySelector("[data-refined-chatgpt-note]")');
     await settle();
     assert.equal(await ui.read('$(".excerpts span").textContent'),'1');
+    await evaluate('getSelection().removeAllRanges()');
+    await settle();
+    await ui.click('.excerpts');
+    await ui.click('.write-note');
+    const editor = await outlineControls(send,settle,'[data-refined-chatgpt-note]');
+    assert.equal(await editor.read('$("textarea").value'),'MV3 个人想法');
+    await send('Input.insertText',{text:' · '+site});
+    await editor.click('.save');
+    await until('!document.querySelector("[data-refined-chatgpt-note]")');
     // 真实 pushState，先保留旧 DOM，再切换正文。
     await evaluate('history.pushState(null,"",location.pathname.replace("demo-a","demo-b"))');
     await settle();
@@ -119,6 +137,9 @@ export async function checkUnpacked(send,evaluate) {
     await settle();
     const restored=await outlineControls(send,settle);
     assert.equal(await restored.read('$(".excerpts span").textContent'),'1');
+    await restored.click('.excerpts');
+    assert.equal(await restored.read('$(".write-note span").textContent'),'MV3 个人想法 · '+site);
+    await restored.click('.close');
     console.log('PASS MV3 本地响应 · '+site+' 注入、脚本隔离、逐轮目录、摘记、pushState 与 replaceState');
     // 让定时保存有机会执行，随后再换 URL。最后通过独立扩展页读真实 storage.local。
     await wait(390);
@@ -197,6 +218,10 @@ export async function checkUnpacked(send,evaluate) {
   const keys=await evaluate('chrome.storage.local.getKeys()');
   for (const key of ['','kimi:','deepseek:','gemini:','claude:']) {
     assert.ok(keys.includes('excerpts:v1:'+key+'demo-a'));
+    const noteKey = 'excerpts:v1:'+key+'demo-a';
+    const entries = (await evaluate('chrome.storage.local.get('+JSON.stringify(noteKey)+')'))[noteKey];
+    assert.equal(entries.length,1);
+    assert.equal(entries[0].note,'MV3 个人想法 · '+(key.slice(0,-1)||'chatgpt'));
     const prefix='outline:v1:'+key;
     const stored=await evaluate('chrome.storage.local.get('+JSON.stringify([prefix+'demo-a',prefix+'mv3-after'])+')');
     assert.deepEqual(stored[prefix+'demo-a'].rows.map(r=>r.text),['A · 怎样比较两个样地的温度？','A · 为什么要保留每天的记录？','A · 能否把测量方法写成清单？']);
@@ -238,6 +263,7 @@ export async function checkUnpacked(send,evaluate) {
     await until('!!document.querySelector("'+button+'")');
     const pos=await evaluate(`(()=>{const r=document.querySelector('${button}').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
     for(const type of ['mousePressed','mouseReleased']) await send('Input.dispatchMouseEvent',{type,...pos,button:'left',clickCount:1});
+    assert.equal(await evaluate('!!document.querySelector("[data-refined-chatgpt-note]")'),false);
     const marked='CSS.highlights.get("refined-chatgpt-excerpt-highlight-green")?.size===1';
     await until(marked);
     await wait(390);
@@ -334,6 +360,8 @@ async function checkLibraryIcons(evaluate,until) {
     assert.deepEqual(icons,Array(4).fill([true,true]));
     assert.ok((await evaluate('document.querySelector("#metadata").textContent')).startsWith(name+' · '));
     assert.equal(await evaluate('document.querySelector("#full").textContent'),saved[key][0].text);
+    assert.equal(await evaluate('document.querySelector("#annotation p").textContent'),'MV3 个人想法 · '+site);
+    console.log('PASS MV3 个人想法 · '+site+' 模拟对话中添加、SPA 返回、真实 storage.local 和扩展页详情');
     await click('#reader .dismiss');
     console.log('PASS MV3 合成摘记库 · '+site+' 扩展内置图标、准确筛选、列表与详情原文');
   }

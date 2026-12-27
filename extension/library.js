@@ -4,6 +4,7 @@
   const {tr,t,localize,icon,platformIcon,add,button,content,type,time,marked} = globalThis.RefinedLibraryView;
   const sites = globalThis.RefinedChatGPTPlatforms;
   const data = globalThis.RefinedLibraryData;
+  const notesAPI = globalThis.RefinedChatGPTNotes;
   const output = globalThis.RefinedLibraryExport;
   const {colors} = globalThis.RefinedChatGPTExcerptStyle;
   const $ = id => document.getElementById(id);
@@ -287,6 +288,16 @@
     }
   }
 
+  function writeButton(parent,note,cls) {
+    const title = t(note.note ? 'editNote' : 'writeNote');
+    const el = button(parent,cls,title,'writeNote',() => {
+      if (!loading && !error) notesAPI.open(note,value => data.saveNote(note,value),{anchor:el});
+    });
+    el.setAttribute('aria-haspopup','dialog');
+    el.disabled = loading || error;
+    return el;
+  }
+
   function card(parent,note) {
     const el = add(parent,'article','card');
     el.dataset.note = note.id;
@@ -297,6 +308,13 @@
     add(heading,'span','tick').append(icon('check'));
     const main = add(el,'div','preview');
     content(main,note,reviewing ? '' : query);
+    if (note.note) {
+      const summary = add(el,'div','note-preview');
+      summary.append(icon('writeNote'));
+      const value = add(summary,'span');
+      value.dir = 'auto';
+      marked(value,note.note,reviewing ? '' : query,92);
+    }
     const read = add(el,'button','read');
     read.setAttribute('aria-label',sites.name(note.source.platform)+' · '+note.label+' · '+note.body.slice(0,120));
     read.onclick = () => selecting ? select(note) : showReader(note);
@@ -307,6 +325,7 @@
     name.title = title;
     const hit = !reviewing && query && !note.body.toLowerCase().includes(query) && note.prompt.toLowerCase().includes(query);
     marked(add(name,'span'),hit ? sites.name(note.source.platform)+' · '+note.prompt : title,reviewing ? '' : query,96);
+    writeButton(footer,note,'icon write-note');
     button(footer,'icon',t('copy'),'copy',() => copy(note));
     if (note.url) button(footer,'icon open',t(note.source.side ? 'parent' : 'original'),'open',() => openSource(note));
     const remove = button(footer,'icon remove',t('deleteExcerpt'),'trash',() => askDelete([note]));
@@ -373,6 +392,15 @@
     if (!keepContent) {
       $('full').replaceChildren();
       content($('full'),note,query,true);
+    }
+    const annotation = $('annotation');
+    annotation.replaceChildren();
+    const write = writeButton(annotation,note,'action write-note');
+    write.append(t(note.note ? 'editNote' : 'writeNote'));
+    if (note.note) {
+      const body = add(annotation,'p');
+      body.dir = 'auto';
+      marked(body,note.note,query);
     }
     $('context').replaceChildren();
     if (note.prompt && note.prompt !== note.source.name) {
@@ -488,6 +516,8 @@
     if (loading || error) return;
     snapshot = scoped();
     if (!snapshot.length) return;
+    $('includeNotes').checked = false;
+    $('includeNotes').parentElement.hidden = !snapshot.some(note => note.note);
     const hidden = selecting ? selected.size-results.filter(note => selected.has(note.id)).length : 0;
     const prefix = selecting ? tr('已选','Selected') : filtered() ? tr('筛选结果','Filtered results') : tr('全部','All');
     $('scope').textContent = prefix+' · '+noteCount(snapshot.length)+(hidden ?
@@ -497,13 +527,17 @@
     $('choices').querySelector(':checked').focus({preventScroll:true});
   };
   $('formats').onclose = () => { if (!$('formats').open) snapshot = null; };
+  // 单条复制和直接打印只包含原文。每次导出均需主动勾选私人的想法。
+  function exportRows(rows,include = false) {
+    return include ? rows : rows.map(({note,...row}) => row);
+  }
   $('copyExport').onclick = async () => {
     if (!$('formats').open || !snapshot?.length) return;
     const notes = snapshot;
     const format = $('download').elements.format.value;
     $('copyExport').disabled = true;
     try {
-      await output.copy(format,notes,$('links').checked);
+      await output.copy(format,exportRows(notes,$('includeNotes').checked),$('links').checked);
       if (snapshot === notes) $('formats').close();
       say(tr('已复制 '+noteCount(notes.length),'Copied '+noteCount(notes.length)));
     } catch {
@@ -516,14 +550,14 @@
     $('print').replaceChildren(output.paper(notes,links));
   }
   window.addEventListener('beforeprint',() => {
-    if (!$('print').childElementCount) preparePrint($('reader').open && current ? [current] : scoped(),$('links').checked);
+    if (!$('print').childElementCount) preparePrint(exportRows($('reader').open && current ? [current] : scoped()),$('links').checked);
   });
   window.addEventListener('afterprint',() => $('print').replaceChildren());
   $('download').onsubmit = async event => {
     event.preventDefault();
     if (!$('formats').open || !snapshot?.length) return;
     const format = $('download').elements.format.value;
-    const notes = snapshot, links = $('links').checked;
+    const notes = exportRows(snapshot,$('includeNotes').checked), links = $('links').checked;
     try {
       if (format === 'pdf') {
         preparePrint(notes,links);

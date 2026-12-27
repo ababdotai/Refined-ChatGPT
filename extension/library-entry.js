@@ -55,14 +55,14 @@
 
   function mount(group,reference,rail) {
     const current = group.querySelector(':scope > '+marker);
-    if (mounted.has(current) && current.dataset.refinedChatgptLibrary === String(rail) && current.title === t('library')) {
+    if (mounted.has(current) && current.dataset.refinedChatgptLibrary === String(rail) && current.title === t('dashboard')) {
       if (current !== group.lastElementChild) group.append(current);
       return;
     }
     const button = document.createElement('button');
     button.type = 'button';
     button.dataset.refinedChatgptLibrary = String(rail);
-    button.title = t('library');
+    button.title = t('dashboard');
     button.setAttribute('aria-label',button.title);
     // 沿用宿主行高、圆角和悬停色，不复制原生菜单的 ID、状态或事件。
     if (reference?.matches('.sidebar-item')) button.className = reference.className;
@@ -71,10 +71,16 @@
     svg.setAttribute('viewBox','0 0 24 24');
     svg.setAttribute('aria-hidden','true');
     const path = document.createElementNS(ns,'path');
-    path.setAttribute('d','M5 4.5A1.5 1.5 0 0 1 6.5 3h11A1.5 1.5 0 0 1 19 4.5V21l-7-4.5L5 21zM9 8h6m-6 3.5h4');
+    // 仪表盘沿用飞鸟轮廓，左翼略宽，用镂空的四角星区别于飞书复制。
+    path.setAttribute('fill-rule','evenodd');
+    path.setAttribute('d',
+      'M1.7 3.6C6 3.5 9.3 4.5 11.5 6.7C9.8 8.9 8.6 11.5 6.2 13.4C3.1 11.1 1.8 7.8 1 4.4Q.8 3.6 1.7 3.6Z'+
+      'M6.1 5C6.5 7.1 6.9 7.5 9 7.9C6.9 8.3 6.5 8.7 6.1 10.8C5.7 8.7 5.3 8.3 3.2 7.9C5.3 7.5 5.7 7.1 6.1 5Z'+
+      'M1.2 17.1C11.3 15.6 10.2 3.2 22.6 3Q23.6 3 23 3.9C21.2 6.5 20.7 9.7 18.8 12.1C15.1 17 8.5 18 1.3 17.8Q.3 17.6 1.2 17.1Z'+
+      'M3 19.2C8.9 19.4 14.5 18.2 18.4 14.9C15.9 21.2 9.6 22.2 3 19.2Z');
     svg.append(path);
     button.append(svg);
-    if (!rail) button.append(t('library'));
+    if (!rail) button.append(button.title);
     button.addEventListener('click',clicked);
     mounted.add(button);
     if (current) current.replaceWith(button);

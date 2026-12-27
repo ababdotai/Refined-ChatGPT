@@ -12,6 +12,7 @@
   <script defer src="context.js"></script>
   <script defer src="i18n.js"></script>
   <script defer src="excerpt-style.js"></script>
+  <script defer src="excerpt-notes.js"></script>
   <script defer src="library-data.js"></script>
   <script defer src="library-export.js"></script>
   <script defer src="library-view.js"></script>
@@ -106,6 +107,7 @@
     <div class="reading" tabindex="0">
       <div id="metadata"></div>
       <div id="full"></div>
+      <div id="annotation"></div>
       <div id="context"></div>
     </div>
     <div class="dialog-actions">
@@ -138,6 +140,7 @@
       <div class="export-options">
         <div id="choices"></div>
       </div>
+      <label class="include" hidden><input type="checkbox" id="includeNotes"><span data-text="includeNotes"></span></label>
       <label class="include"><input type="checkbox" id="links" checked><span data-text="links"></span></label>
       <div class="dialog-actions">
         <button class="action dismiss" type="button" data-text="cancel"></button>

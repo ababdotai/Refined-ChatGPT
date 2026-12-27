@@ -282,7 +282,11 @@
       const saved = session.rows.find(selected);
       button.ariaBusy = 'true';
       try {
-        if (saved) await remove(saved.uid);
+        if (saved) {
+          const note = globalThis.RefinedChatGPTNotes.text(saved);
+          if (note && !window.confirm(t('noteDeleteBoth'))) return;
+          await remove(saved.uid,note);
+        }
         else {
           if (!item.target) {
             showTip(button,t('incompleteCode'));
@@ -381,9 +385,9 @@
         // characterData 也会收到注释变化，跳过该条，继续处理同批正文更新。
         if (target?.nodeType !== Node.ELEMENT_NODE) return false;
         if (target.closest('['+marker+']')) return false;
-        if (sites.adapter && (target.closest('[data-refined-chatgpt-excerpt]') ||
+        if (sites.adapter && (target.closest('[data-refined-chatgpt-excerpt],[data-refined-chatgpt-write-note]') ||
             (record.type==='childList' && [...record.addedNodes,...record.removedNodes]
-              .every(el=>el.hasAttribute?.('data-refined-chatgpt-excerpt'))))) return false;
+              .every(el=>el.matches?.('[data-refined-chatgpt-excerpt],[data-refined-chatgpt-write-note],[data-refined-chatgpt-selection]'))))) return false;
         if (blocks.nativeTools && target.closest(assistant)) {
           if (record.type==='childList' && [...record.addedNodes,...record.removedNodes].every(el=>el.hasAttribute?.(marker)) &&
               ![...record.removedNodes].some(el=>!el.isConnected)) return false;

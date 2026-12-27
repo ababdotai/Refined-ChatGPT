@@ -98,8 +98,6 @@
     },
     storage, expired, storageFailure,
     incognito: !!api?.extension?.inIncognitoContext,
-    language: () => optional(() => api?.i18n?.getUILanguage?.()),
-    logoURL: optional(() => api?.runtime?.getURL?.('icons/icon-48.png')) ||
-      (document.location.protocol === 'file:' ? '../extension/icons/icon-48.png' : '')
+    language: () => optional(() => api?.i18n?.getUILanguage?.())
   });
 })();

@@ -82,6 +82,8 @@
     .ink-tools button[data-line][aria-pressed=true]{background:var(--on)}
     .ink-tools button:focus-visible{outline:2px solid currentColor;outline-offset:-1px}
     .ink-tools svg{width:70%;height:70%;display:block;pointer-events:none}
+    :host-context(html.dark) .ink-tools.floating{color-scheme:var(--refined-chatgpt-scheme,dark)}
+    :host-context(html.light) .ink-tools.floating{color-scheme:var(--refined-chatgpt-scheme,light)}
     .ink-tools [data-color]::before{content:"";width:70%;height:70%;background:var(--dot);border-radius:50%;
       box-shadow:inset 0 0 0 1px #00000008}
     .ink-tools [data-color][aria-pressed=true]::after{content:"";position:absolute;box-sizing:border-box;
@@ -97,7 +99,7 @@
     const style = styleOf(row);
     function update() {
       bar.style.setProperty('--accent',colors[style.color]);
-      for (const el of bar.querySelectorAll('button')) {
+      for (const el of bar.querySelectorAll('[data-line],[data-color]')) {
         const key = el.dataset.line ? 'line' : 'color';
         el.setAttribute('aria-pressed',String(style[key] === el.dataset[key]));
       }

@@ -47,6 +47,8 @@ Choose **Fast** or **Smooth** jumps in **Outline settings**. Width and jump pref
 
 Select text in a prompt or reply and click **Save excerpt** for a pale green highlight. You can save a passage while the reply is still streaming. The button appears first in ChatGPT’s selection menu or next to the selected text if the menu is absent.
 
+**Add a note (source build).** Select text and click **Add note** beside **Save excerpt**. Write in the popover next to the passage. Click **Save** or press `⌘ Enter` or `Ctrl Enter` to save both the note and the excerpt with the current marking style. Each excerpt can have one note. Search, edit, or remove it in **Excerpts** or the library. Copying a single excerpt keeps your note private. To share notes, check **Include my notes** when exporting.
+
 **Spotted a useful line while ChatGPT was thinking?** Select the visible text and save it. Search for **Thinking** in Excerpts to find it again. Clicking the excerpt tries to expand the original thinking summary. If ChatGPT changes or removes that passage, you can still read the text you saved.
 
 Hover over the button to choose a highlight, underline, wavy underline or strikethrough in five colors. Choosing a style or color saves it immediately.
@@ -77,7 +79,7 @@ Remember a table that compared interaction times, but forgot which chat it came 
 
 <img src="docs/screenshots/library-en.png" width="100%" alt="The library shows 14 excerpts from six example chats. Filters by type, color and conversation sit beside highlights, tables, a diagram and code.">
 
-- **Open the library** from the bookmark below More in ChatGPT’s left sidebar, **Open library** in the Excerpts panel, or the extension icon in Chrome’s toolbar.
+- **Open the library** from **Dashboard** below More in ChatGPT’s left sidebar (the bird with a star in the source build, a bookmark in v0.9.0), **Open library** in the Excerpts panel, or the extension icon in Chrome’s toolbar.
 - **Find a passage** with `⌘ K`, `Ctrl K` or `/`. Search full excerpts, chat names and available prompt previews. Filter by type, color or chat. When you have excerpts from several sites, click a platform name to filter by site and click again to clear it. Switch between grid and list views, then open a card and use the arrow keys to browse.
 - **Choose what to export** from the whole library, the filtered results or a selection across chats. Use **Review selection** to check your picks. You can leave out chat titles and links before sharing.
 - **Delete excerpts** with the trash icon on a card, list row or open excerpt. For several items, click **Select**, choose the excerpts and click **Delete selected**. Selections carry over when you change filters. Confirming permanently removes the local excerpts and their marks. Your original messages and outline cache stay intact.

@@ -1,6 +1,7 @@
 // 和其他回归一样，在匿名 Chrome 里运行。使用合成存储，下载到随进程清理的临时目录。
 import {strict as assert} from 'node:assert';
-import {readFileSync,readdirSync,mkdirSync,unlinkSync} from 'node:fs';
+import {readFileSync,readdirSync,mkdirSync,unlinkSync,writeFileSync} from 'node:fs';
+import {outlineControls} from './outline.mjs';
 import {join} from 'node:path';
 
 function fixture() {
@@ -391,9 +392,90 @@ export async function checkLibrary(send,evaluate,dir) {
   await click('#confirmDelete');
   await until("!$('#empty').hidden && !$('#empty a').hidden && $('#selection').hidden");
   assert.deepEqual(await evaluate("store['excerpts:v1:alpha']"),[null]);
-  await send('Page.removeScriptToEvaluateOnNewDocument',{identifier});
   console.log('PASS 跨页跨筛选批量删除、并发变更复核、保留新增和异常记录、清空最后一条摘记');
+  await send('Page.navigate',{url:path+'?notes'});
+  await until('location.search==="?notes" && document.readyState==="complete" && !!document.querySelector(".card")');
+  await checkLibraryNotes({send,evaluate,search,click,until,download,resize,wait});
+  await send('Page.removeScriptToEvaluateOnNewDocument',{identifier});
   await checkLibraryEntry(send,evaluate,until);
+}
+
+async function checkLibraryNotes({send,evaluate,search,click,until,download,resize,wait}) {
+  const editor = () => outlineControls(send,()=>wait(70),'[data-refined-chatgpt-note]');
+  const entry = "store['excerpts:v1:beta'][0]";
+  const original = await evaluate(entry);
+  await resize(1140);
+  await search('旧摘记');
+  await click('.card .write-note');
+  const modal = await editor();
+  const idea = '=我的私密想法\n<img src=x onerror=alert(1)> & "🌿"';
+  await send('Input.insertText',{text:idea});
+  await modal.click('.save');
+  await until("!!$('.note-preview')");
+  assert.deepEqual(await evaluate(entry),{...original,note:idea});
+  assert.deepEqual(await evaluate('writes'),[['excerpts:v1:beta']]);
+  assert.equal(await evaluate("store['excerpts:v1:alpha'].find(x=>x.uid==='same').note || ''"),'');
+  await search('私密想法');
+  assert.equal(await evaluate("$('.note-preview mark').textContent"),'私密想法');
+  assert.ok(await evaluate("['.note-preview','.card-bottom .write-note'].every(s=>$(s+' path').getAttribute('d')===RefinedChatGPTNotes.pen)"));
+  await click('.read');
+  assert.ok(await evaluate("$('#annotation .write-note path').getAttribute('d')===RefinedChatGPTNotes.pen"));
+  assert.ok(await evaluate("$('#annotation p').textContent.includes('<img') && !$('#annotation img') && $('#full').textContent==='旧摘记'"));
+  await click('#copy');
+  await click('#copyMd');
+  assert.deepEqual(await evaluate('copies'),['旧摘记','> 旧摘记']);
+  if (process.env.NATIVE_PREVIEW) {
+    const {data}=await send('Page.captureScreenshot');
+    writeFileSync(join(process.env.NATIVE_PREVIEW,'note-library.png'),Buffer.from(data,'base64'));
+  }
+  await click('#reader .dismiss');
+  for (const format of ['json','csv','html','md','txt']) {
+    assert.doesNotMatch(await download(format,false),/私密想法|我的想法/);
+    await click('#export');
+    assert.equal(await evaluate("$('#includeNotes').checked"),false);
+    await click('#includeNotes');
+    const out = await download(format,false);
+    assert.match(out,/私密想法/);
+    assert.doesNotMatch(out,/chatgpt\.com/);
+    if (format==='json') assert.equal(JSON.parse(out).excerpts[0].note,idea);
+    if (format==='html') assert.ok(out.includes('&lt;img') && !out.includes('<img'));
+    if (format==='csv') assert.ok(out.includes("'=我的私密想法"));
+    if (format==='md') assert.ok(out.includes('\\<img') && !out.includes('<img src=x onerror=alert(1)>'));
+  }
+  await click('#export');
+  await click('#includeNotes');
+  await click('[value=pdf]');
+  await click('#download [type=submit]');
+  await until("$('#print').textContent.includes('私密想法')");
+  await evaluate("dispatchEvent(new Event('afterprint'));dispatchEvent(new Event('beforeprint'))");
+  assert.doesNotMatch(await evaluate("$('#print').textContent"),/私密想法/);
+  await evaluate("dispatchEvent(new Event('afterprint'))");
+  console.log('PASS 摘记库 · 同 UID 旧记录分离、想法检索、单条复制隐私、五种文件和打印范围、HTML 与 CSV 安全');
+  await click('.read');
+  await click('#annotation .write-note');
+  const edit = await editor();
+  await send('Input.insertText',{text:' 追加'});
+  await evaluate(`${entry}.color='pink'`);
+  await edit.click('.save');
+  await until("$('#annotation p').textContent.endsWith('追加')");
+  assert.deepEqual(await evaluate(entry),{...original,color:'pink',note:idea+' 追加'});
+  await click('#annotation .write-note');
+  const del = await editor();
+  await del.click('.delete');
+  await del.click('.delete');
+  await until("!$('#reader').open && !$('.card')");
+  assert.deepEqual(await evaluate(entry),{...original,color:'pink'});
+  await search('思考片段');
+  const thinking = "store['excerpts:v1:alpha'][4]";
+  const before = await evaluate(thinking);
+  await click('.card .write-note');
+  const separate = await editor();
+  await send('Input.insertText',{text:'思考之外的个人想法'});
+  await separate.click('.save');
+  await until("!!$('.note-preview')");
+  assert.deepEqual(await evaluate(thinking),{...before,note:'思考之外的个人想法'});
+  assert.equal(await evaluate("$('.kind').textContent.trim()"),'思考');
+  console.log('PASS 摘记库 · 详情编辑、保留新颜色、仅删想法和思考过程原定位');
 }
 
 async function checkLibraryEntry(send,evaluate,until) {
@@ -411,7 +493,10 @@ async function checkLibraryEntry(send,evaluate,until) {
       onMessage:{addListener:f=>handlers.add(f),removeListener:f=>handlers.delete(f)}
     }});
     const style=document.createElement('style');
-    style.textContent='button{display:flex;box-sizing:border-box;height:36px}#rail{width:36px}'+${JSON.stringify(read('excerpts.css'))};
+    style.textContent='aside{display:flex;gap:24px;align-items:end}button{display:flex;box-sizing:border-box;height:36px}#rail{width:36px}'+
+      '.sidebar-item{font:14px system-ui;background:none;color:inherit;border:none;align-items:center;justify-content:center}'+
+      'body{margin:0;padding:12px;color:#363636;background:#fafafa}#expanded{width:152px;border-left:1px solid #8883;padding-left:12px}'+
+      '#expanded button{justify-content:flex-start}'+${JSON.stringify(read('excerpts.css'))};
     document.head.append(style);
   `);
   for (const file of ['platforms.js','context.js','i18n.js','library-entry.js']) await evaluate(read(file));
@@ -430,9 +515,22 @@ async function checkLibraryEntry(send,evaluate,until) {
     deliver(chrome.runtime.getURL('library.html'));
   `);
   await until('document.querySelectorAll(mark).length===2');
-  assert.ok(await evaluate(`!$('#history '+mark) && $(rail).textContent==='' && $(rail).ariaLabel==='摘记库' &&
-    $(expanded).textContent==='摘记库' && $(rail).offsetWidth===36 &&
+  assert.ok(await evaluate(`!$('#history '+mark) && $(rail).textContent==='' && $(rail).ariaLabel==='仪表盘' &&
+    $(expanded).textContent==='仪表盘' && $(rail).offsetWidth===36 &&
     $(rail).previousElementSibling.dataset.initialHomeAction==='explore-rail'`));
+  const star=`[rail,expanded].every(s=>{
+    const button=$(s), path=button.querySelector('svg path'), css=getComputedStyle(path);
+    return button.title===button.ariaLabel && css.fill===getComputedStyle(button).color && css.stroke==='none' &&
+      path.isPointInFill(new DOMPoint(4,6)) && !path.isPointInFill(new DOMPoint(6.1,7.9)) &&
+      path.isPointInFill(new DOMPoint(15,10));
+  })`;
+  assert.ok(await evaluate(star));
+  const preview=async name=>{
+    if (!process.env.NATIVE_PREVIEW) return;
+    const {data}=await send('Page.captureScreenshot',{clip:{x:0,y:76,width:230,height:51,scale:3}});
+    writeFileSync(join(process.env.NATIVE_PREVIEW,'dashboard-'+name+'.png'),Buffer.from(data,'base64'));
+  };
+  await preview('light');
   await evaluate(`
     $(rail).click();
     $('#rail').replaceWith($('#rail').cloneNode(true));
@@ -448,7 +546,10 @@ async function checkLibraryEntry(send,evaluate,until) {
   };
   await press('rail');
   await evaluate("deliver(chrome.runtime.getURL('library.html'));language='en';dispatchEvent(new Event('languagechange'))");
-  await until("$(expanded).textContent==='Excerpt library'");
+  await until("$(expanded).textContent==='Dashboard'");
+  await evaluate("document.body.style.cssText='background:#202020;color:#eee'");
+  assert.ok(await evaluate(star));
+  await preview('dark');
   await press('expanded');
   assert.deepEqual(await evaluate('logs'),[['chat','2'],{type:'open-library'},{type:'open-library'}]);
   await evaluate('controller.abort();delete chrome.runtime.id');

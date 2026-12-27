@@ -3,6 +3,7 @@
   'use strict';
   const i18n = globalThis.RefinedChatGPTI18n;
   const {styleOf} = globalThis.RefinedChatGPTExcerptStyle;
+  const notesAPI = globalThis.RefinedChatGPTNotes;
   const tr = (zh,en) => i18n.locale === 'en' ? en : zh;
   const sites = globalThis.RefinedChatGPTPlatforms;
   const keyPattern = sites.excerptKey;
@@ -48,7 +49,7 @@
         const target = targets.get(row?.uid);
         if (!target) kept.push(row);
         else {
-          if (found.has(row.uid) || row.text !== target.text) return false;
+          if (found.has(row.uid) || row.text !== target.text || notesAPI.text(row) !== notesAPI.text(target)) return false;
           found.add(row.uid);
         }
       }
@@ -58,6 +59,14 @@
     if (!stillCurrent()) return false;
     await local.set(updates);
     return true;
+  }
+
+  async function saveNote(original,value) {
+    const {key} = original.source;
+    if (!keyPattern.test(key)) throw new notesAPI.Changed();
+    const local = chrome.storage.local;
+    const rows = (await local.get([key]))[key];
+    await local.set({[key]:notesAPI.update(rows,original,value)});
   }
 
   function collect(data) {
@@ -102,11 +111,12 @@
         const body = split > 0 ? text.slice(split+1) : text;
         const caption = split > 0 ? text.slice(0,split) : '';
         const label = typeName(kind);
-        const search = [text,source.name,prompt?.text,label,ink && i18n.t(ink.color),ink && i18n.t(ink.line)]
+        const note = notesAPI.text(row);
+        const search = [text,note,source.name,prompt?.text,label,ink && i18n.t(ink.color),ink && i18n.t(ink.line)]
           .filter(Boolean).join('\n').toLowerCase();
         const preview = !ink && thumbnail(row.preview) ? row.preview : '';
         notes.push({id:key+':'+uid,uid,source,url,createdAt,kind,label,ink,body,caption,
-          prompt:prompt?.text || '',text,preview,search});
+          prompt:prompt?.text || '',text,note,preview,search});
         source.latest = Math.max(source.latest,createdAt || 0);
         source.count++;
       }
@@ -127,5 +137,5 @@
     });
   }
 
-  globalThis.RefinedLibraryData = Object.freeze({read,remove,collect,sort,keyPattern,types,typeName,tr});
+  globalThis.RefinedLibraryData = Object.freeze({read,remove,saveNote,collect,sort,keyPattern,types,typeName,tr});
 })();

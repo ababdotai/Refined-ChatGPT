@@ -5,9 +5,10 @@ import {prepareLab} from './lab.mjs';
 import {checkTransitions} from './transitions.mjs';
 import {checkRenderedReplies} from './rendered.mjs';
 import {checkNative} from './native.mjs';
+import {checkNotes} from './notes.mjs';
 import {checkLoading} from './loading.mjs';
 
-export async function checkEdges(send,run,dir,nativeOnly=false) {
+export async function checkEdges(send,run,dir,{nativeOnly,notesOnly} = {}) {
   const page=prepareLab(dir);
   await send('Page.enable');
   let sequence=0;
@@ -88,8 +89,9 @@ export async function checkEdges(send,run,dir,nativeOnly=false) {
     await point(bookmark);
     assert.equal(await run('saved()[0]?.kind'),'table');
   }
-  await checkNative({send,run,settle,test,point,wait});
-  if (nativeOnly) {
+  await checkNotes({send,run,settle,test,point,wait,sites,action,mark,keys});
+  if (!notesOnly) await checkNative({send,run,settle,test,point,wait});
+  if (nativeOnly || notesOnly) {
     await send('Page.removeScriptToEvaluateOnNewDocument',{identifier});
     assert.equal(errors.length,0,errors.join('\n'));
     return;

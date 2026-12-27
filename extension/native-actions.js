@@ -26,7 +26,7 @@
       button:'.ds-icon-button,button,[role="button"],[tabindex="0"]:has(svg)'
     }
   }[key];
-  const own='[data-refined-chatgpt-excerpt],[data-refined-chatgpt-figure],[data-refined-chatgpt-copy]';
+  const own='[data-refined-chatgpt-excerpt],[data-refined-chatgpt-write-note],[data-refined-chatgpt-selection],[data-refined-chatgpt-figure],[data-refined-chatgpt-copy]';
   const hidden='[hidden],[inert],[aria-hidden="true"],.sr-only,nav,aside,form,[contenteditable="true"],[role="textbox"],[role="dialog"]';
   const skip=hidden+',pre,code,table,figure,[role="menu"],[data-not-prose],[data-code-block],.segment-code,.md-code-block,'+
     '.ds-think-content,.segment-think,.segment-tool,[data-testid*="thinking"],[data-testid*="tool-use"],[data-testid*="artifact"],'+own;

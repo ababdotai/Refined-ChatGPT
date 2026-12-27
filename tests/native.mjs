@@ -25,17 +25,22 @@ export async function checkInline({site,send,run,settle,point,wait,preview}) {
     assert.ok(await run(`(()=>{
       const row=document.querySelector('.demo-options'), first=row.firstElementChild;
       const original=row.querySelector('[data-original=s0]');
-      return first.matches('${action}') && first.querySelector('img')?.naturalWidth>0 &&
-        getComputedStyle(first).fontFamily===getComputedStyle(original).fontFamily &&
-        first.getBoundingClientRect().right<=original.getBoundingClientRect().left+1;
-    })()`),site+' 摘记应带扩展图标并且位于第一项');
+      const family=getComputedStyle(original).fontFamily;
+      return first.matches('${action}') && !first.querySelector('img') && first.querySelector('svg path')?.getTotalLength()>12 &&
+        first.nextElementSibling?.matches('[data-refined-chatgpt-write-note]') &&
+        [first,first.nextElementSibling].every(el=>getComputedStyle(el).fontFamily===family &&
+          el.querySelector('span').offsetWidth>0 && el.innerText.trim()===el.ariaLabel && el.scrollWidth<=el.clientWidth+1) &&
+        document.querySelectorAll('[data-refined-chatgpt-write-note]').length===1 &&
+        first.getBoundingClientRect().right<=first.nextElementSibling.getBoundingClientRect().left+1 &&
+        first.nextElementSibling.getBoundingClientRect().right<=original.getBoundingClientRect().left+1;
+    })()`),site+' 摘记带图标且排第一，两个入口沿用原生菜单字体');
   };
   await run('lab.nativeDemo()');
   await settle();
   await run('getSelection().selectAllChildren(document.querySelector(".passage"))');
   await wait(210);
-  assert.ok(await run('document.querySelector("'+action+'").matches(":popover-open")'));
-  assert.ok(await run('document.querySelector("'+action+' img")?.naturalWidth>0'),site+' 独立摘记保留图标');
+  assert.ok(await run('!!document.querySelector("[data-refined-chatgpt-selection]:popover-open '+action+'")'));
+  assert.ok(await run('document.querySelector("'+action+' svg path")?.getTotalLength()>12'),site+' 独立摘记保留图标');
   if (preview==='light' && process.env.NATIVE_PREVIEW && ['kimi','gemini','deepseek'].includes(site)) {
     const {data}=await send('Page.captureScreenshot');
     writeFileSync(join(process.env.NATIVE_PREVIEW,site+'-without-popup.png'),Buffer.from(data,'base64'));
@@ -69,12 +74,18 @@ export async function checkInline({site,send,run,settle,point,wait,preview}) {
   const rowTools=await outlineControls(send,settle,'.demo-row '+copy);
   if (preview!=='narrow-dark') await checkControlFonts({site,send,run,settle,rowTools});
   assert.ok(await rowTools.read(String.raw`['.markdown','.feishu'].every(s=>{
-    const el=$(s), image=el.querySelector('img'), css=getComputedStyle(el);
-    return image?.naturalWidth>0 && image.offsetWidth>=16 && css.borderLeftWidth==='1px' &&
-      parseFloat(css.borderTopLeftRadius)>=16 && el.offsetHeight===32 &&
-      (innerWidth<=480 || (el.querySelector('.extra').offsetWidth>0 && el.querySelector('.short').offsetWidth>0 &&
-        el.innerText.replace(/\s+/g,'')===el.getAttribute('aria-label').replace(/\s+/g,'')));
-  })`),site+' 应保留 GPT 图标、胶囊边框及宽屏完整文案');
+    const el=$(s), icon=el.querySelector('svg'), css=getComputedStyle(el);
+    const name=s==='.markdown' ? /Markdown/ : /飞书|Feishu/;
+    const paint=getComputedStyle(icon.querySelector('path'));
+    const mono=s==='.feishu' ? paint.fill===css.color && paint.stroke==='none' :
+      paint.stroke===css.color && paint.fill==='none';
+    return !el.querySelector('img') && icon?.getBoundingClientRect().width>=16 &&
+      mono && css.borderLeftWidth==='0px' &&
+      css.color===getComputedStyle(this.host.closest('.demo-row')).color &&
+      el.offsetHeight>=28 && el.offsetHeight<=36 && name.test(el.ariaLabel) && !!el.title &&
+      (innerWidth<=480 ? (name.test(el.innerText) || (s==='.markdown' && el.innerText==='MD')) :
+        el.innerText===el.ariaLabel);
+  })`),site+' Markdown 线框和飞书单色标志沿用原行颜色，保留格式名和完整提示');
   if (preview && process.env.NATIVE_PREVIEW) {
     await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});
     await wait(150);
@@ -83,12 +94,15 @@ export async function checkInline({site,send,run,settle,point,wait,preview}) {
   }
   await run(`for(const sel of ['.demo-row','.demo-options','.demo-code-actions']) {
     const el=document.querySelector(sel), next=el.cloneNode(true);
-    // GPT 沿用站点重绘子树的夹具，三站额外模拟宿主把扩展节点也克隆进去。
-    if (${site==='chatgpt'}) next.querySelectorAll('[data-refined-chatgpt-copy],[data-refined-chatgpt-excerpt],[data-refined-chatgpt-figure]').forEach(n=>n.remove());
+    // 对所有站点模拟克隆选区菜单，检查两个入口都能恢复真实监听器。
+    if (${site==='chatgpt'}) next.querySelectorAll('[data-refined-chatgpt-copy],[data-refined-chatgpt-figure]').forEach(n=>n.remove());
     el.replaceWith(next);
   }`);
   await settle();
   assert.deepEqual(await run(geometry),[true,true,true,1,1,1],site+' 克隆后');
+  await firstItem();
+  await run("document.querySelector('[data-refined-chatgpt-write-note]').remove()");
+  await settle();
   await firstItem();
   for (const id of ['s0','s1']) await point('[data-original='+id+']');
   assert.equal(await run('getSelection().toString()'),'每天八点同时读数');
@@ -311,7 +325,7 @@ async function checkDeepSeekRow({send,run,settle,point},kind) {
     const bar=document.querySelector('.demo-bar'), node=bar.querySelector('${copy}');
     if(!node || document.querySelectorAll('.pair:first-child ${copy}').length!==1) return false;
     const box=node.getBoundingClientRect(), icons=[...bar.querySelectorAll('[data-original]')];
-    return icons.length===6 && box.width>275 && box.height===32 && box.right<=bar.getBoundingClientRect().right+1 &&
+    return icons.length===6 && !node.hasAttribute('data-tiny') && box.height===icons[0].offsetHeight && box.right<=bar.getBoundingClientRect().right+1 &&
       icons.every(el=>{
         const r=el.getBoundingClientRect();
         return r.width>=28 && r.right<=box.left && Math.abs(r.top+r.bottom-box.top-box.bottom)<4 &&
@@ -319,7 +333,17 @@ async function checkDeepSeekRow({send,run,settle,point},kind) {
       });
   })()`;
   await capture(send,'deepseek-'+kind);
-  assert.ok(await run(sameRow),kind+' 六个原操作与完整复制胶囊在同一行');
+  assert.ok(await run(sameRow),kind+' 六个原操作与两个复制按钮在同一行');
+  const tools=await outlineControls(send,settle,'.demo-bar '+copy);
+  // MV3 读取 Chrome 实际界面语言，离线页面会显式模拟英文。
+  const english=await tools.read('this.host.lang==="en"');
+  assert.deepEqual(await tools.read(`['.markdown','.feishu','.options'].map(s=>{
+    const el=$(s), box=el.getBoundingClientRect();
+    return box.width>=24 && el.contains(this.elementFromPoint(box.x+box.width/2,box.y+box.height/2))
+      ? [el.ariaLabel,el.innerText] : false;
+  })`),english ?
+    [['Copy as Markdown','Copy as Markdown'],['Copy to Feishu','Copy to Feishu'],['Feishu copy options','']] :
+    [['复制为 Markdown','复制为 Markdown'],['复制到飞书','复制到飞书'],['飞书复制选项','']]);
   await run('document.querySelector(".demo-bar").replaceWith(document.querySelector(".demo-bar").cloneNode(true))');
   await settle();
   assert.ok(await run(sameRow),kind+' 重建后仍在同一行');
@@ -522,7 +546,7 @@ export async function checkNative({send,run,settle,test,point,wait}) {
           await settle();
           assert.ok(await run(`(()=>{
             const save=document.querySelector('${action}'), a=save.getBoundingClientRect(), b=ask.getBoundingClientRect();
-            return save.matches(':popover-open') && !ask.contains(save) && a.right<b.left &&
+            return save.closest('[data-refined-chatgpt-selection]:popover-open') && !ask.contains(save) && save.parentElement.getBoundingClientRect().right<b.left &&
               Math.abs(a.top+a.bottom-b.top-b.bottom)<3 && getComputedStyle(save).backgroundColor==='rgb(255, 255, 255)';
           })()`),'独立定位的 Ask Gemini 不可嵌套操作，摘记应在其左侧同一高度且跟随站点浅色');
           await point('[data-original=single]');
@@ -615,6 +639,7 @@ export async function checkNative({send,run,settle,test,point,wait}) {
         await settle();
         await checkDeepSeekRow({send,run,settle,point},kind);
         const tools=await outlineControls(send,settle,'.demo-bar '+copy);
+        assert.equal(await tools.read('this.host.lang'),'en');
         await tools.click('.markdown');
         assert.match(await run('lab.copies[0].text'),/每天八点同时读数/);
         await tools.click('.options');
@@ -671,7 +696,30 @@ export async function checkNative({send,run,settle,test,point,wait}) {
         await send('Emulation.setEmulatedMedia',{features:[]});
       }
     });
-    if (site==='chatgpt') continue;
+    if (site==='chatgpt') {
+      await test(site,'末尾隐藏占位不应导致文字消失，保留 Ask ChatGPT 和完整复制说明',async()=>{
+        try {
+          await size(755);
+          await run(`chrome.i18n.getUILanguage=()=>"en";dispatchEvent(new Event('languagechange'));
+            lab.nativeDemo();text();lab.menu();
+            const row=document.querySelector('.demo-options'), ask=row.querySelector('[data-original=s0]');
+            ask.textContent='Ask ChatGPT';
+            row.replaceChildren(ask,Object.assign(document.createElement('span'),{hidden:true}));`);
+          await wait(180);
+          assert.deepEqual(await run(`[...row.querySelectorAll('button')].map(b=>b.innerText.trim())`),
+            ['Save excerpt','Add note','Ask ChatGPT']);
+          const tools=await outlineControls(send,settle,'.demo-row '+copy);
+          assert.deepEqual(await tools.read(`[$('.markdown').innerText,$('.feishu').innerText]`),
+            ['Copy as Markdown','Copy to Feishu']);
+          await point(action,false);
+          await wait(160);
+          await capture(send,'chatgpt-labels');
+          await point('[data-original=s0]');
+          assert.deepEqual(await run('lab.events'),['s0']);
+        } finally {await size(1440)}
+      });
+      continue;
+    }
     if (site==='claude') await test(site,'多行选区右端的无按钮标签浮层，摘记首位、原生点击与移除',async()=>{
       try {
         await size(820);
@@ -695,7 +743,7 @@ export async function checkNative({send,run,settle,test,point,wait}) {
         const verify=`(()=>{
           const btn=pop.querySelector('${action}');
           return btn===pop.firstElementChild.firstElementChild && !btn.querySelector('span').hidden &&
-            btn.querySelector('img')?.naturalWidth>0 && pop.getBoundingClientRect().right<=document.documentElement.clientWidth;
+            btn.querySelector('svg path')?.getTotalLength()>12 && pop.getBoundingClientRect().right<=document.documentElement.clientWidth;
         })()`;
         assert.ok(await run(verify));
         if (process.env.NATIVE_PREVIEW) {
@@ -715,21 +763,25 @@ export async function checkNative({send,run,settle,test,point,wait}) {
         const menu=document.querySelector('.demo-pop'), bar=menu.firstElementChild;
         const check=()=>{
           const el=document.querySelector('${action}'), r=el.getBoundingClientRect(), box=menu.getBoundingClientRect();
-          return [el.matches(':popover-open'),r.top>=box.bottom || r.bottom<=box.top,
+          return [!!el.closest('[data-refined-chatgpt-selection]:popover-open'),r.top>=box.bottom || r.bottom<=box.top,
             document.querySelectorAll('${action}').length];
         };
         const widths=()=>[...bar.querySelectorAll('[data-original]')].map(el=>el.offsetWidth);
         const initial=widths();
-        menu.style.width=(menu.offsetWidth+54)+'px';menu.style.overflow='hidden';`);
+        const originalWidth=menu.offsetWidth;
+        menu.style.width=(originalWidth+110)+'px';menu.style.overflow='hidden';`);
       await wait(190);
       assert.deepEqual(await run('check()'),[false,false,1]);
       assert.deepEqual(await run('widths()'),await run('initial'));
-      assert.ok(await run(`document.querySelector("${action} span").hidden`));
-      await run(`menu.style.width=(menu.offsetWidth-54)+'px';
+      const labels=`['${action}','[data-refined-chatgpt-write-note]'].map(s=>document.querySelector(s).innerText.trim())`;
+      assert.deepEqual(await run(labels),['摘记','写想法']);
+      await run(`menu.style.width=(originalWidth+54)+'px';
         let moves=0;
         new MutationObserver(changes=>moves+=changes.length).observe(bar,{childList:true})`);
       await wait(180);
       assert.deepEqual(await run('check()'),[true,true,1]);
+      assert.deepEqual(await run(labels),['摘记','写想法']);
+      assert.deepEqual(await run('widths()'),await run('initial'));
       const stable=await run('moves');
       await wait(180);
       assert.equal(await run('moves'),stable);
@@ -748,7 +800,7 @@ export async function checkNative({send,run,settle,test,point,wait}) {
         const other=document.createElement('div');other.innerHTML='<button>Reply</button><button>Read aloud</button>';
         document.querySelector('.question').append(other);text()`);
       await wait(200);
-      assert.equal(await run('!!document.querySelector("'+action+':popover-open")'),true);
+      assert.equal(await run('!!document.querySelector("[data-refined-chatgpt-selection]:popover-open '+action+'")'),true);
       await run('lab.menu()');await settle();
       assert.deepEqual(await run(geometry),[true,true,true,1,1,1]);
       if (site==='claude') {

@@ -81,7 +81,7 @@ export async function checkCache(send, evaluate) {
     `);
     const css = readFileSync(new URL('../extension/excerpts.css',import.meta.url),'utf8');
     await run('document.head.appendChild(document.createElement("style")).textContent='+JSON.stringify(css));
-    for (const file of ['search-input.js','platforms.js','context.js','i18n.js','raster.js','convert.js','message-roots.js','outline-cache.js','excerpt-style.js','block-excerpts.js','figure-excerpts.js','excerpts.js','outline.js']) {
+    for (const file of ['search-input.js','platforms.js','context.js','i18n.js','raster.js','convert.js','message-roots.js','outline-cache.js','excerpt-style.js','excerpt-notes.js','block-excerpts.js','figure-excerpts.js','excerpts.js','outline.js']) {
       const code = readFileSync(new URL('../extension/'+file,import.meta.url),'utf8');
       await run('((location)=>{'+code+'\n})(route)');
     }
@@ -343,13 +343,13 @@ export async function checkCache(send, evaluate) {
   assert.equal((await run('getSelection().toString()')).trim(),'Latency');
   await run('document.body.append(native)');
   await wait(260);
-  assert.deepEqual(await run('Array.from(native.children,el=>el.textContent)'),['摘记','询问 ChatGPT','在侧边聊天中提问']);
-  assert.equal(await run('native.firstChild.firstElementChild?.naturalWidth'),48);
+  assert.deepEqual(await run('Array.from(native.children,el=>el.textContent)'),['摘记','写想法','询问 ChatGPT','在侧边聊天中提问']);
+  assert.ok(await run('native.firstChild.querySelector("svg path")?.getTotalLength()>12 && !native.firstChild.querySelector("img")'));
   await run("native.firstChild.click()");
   assert.equal(await run("state()['excerpts:v1:topic-a']"),undefined);
   await press(save);
   assert.equal(await run('native.firstChild.textContent'),'已摘记');
-  assert.equal(await run('native.firstChild.firstElementChild?.naturalWidth'),48);
+  assert.ok(await run('native.firstChild.querySelector("svg path")?.getTotalLength()>12 && !native.firstChild.querySelector("img")'));
   assert.deepEqual(await marks(),['Latency']);
   assert.deepEqual(await marks('refined-chatgpt-excerpt-jump-green'),[]);
   assert.equal((await run('getSelection().toString()')).trim(),'Latency');
@@ -467,8 +467,8 @@ export async function checkCache(send, evaluate) {
     getSelection().setBaseAndExtent(start.firstChild,8,finish.querySelector('b').firstChild,7);
   `);
   await wait(230);
-  assert.ok(await run("document.querySelector('[data-refined-chatgpt-excerpt]').matches(':popover-open')"));
-  assert.equal(await run("document.querySelector('[data-refined-chatgpt-excerpt] img')?.naturalWidth"),48);
+  assert.ok(await run("!!document.querySelector('[data-refined-chatgpt-selection]:popover-open [data-refined-chatgpt-excerpt]')"));
+  assert.ok(await run("document.querySelector('[data-refined-chatgpt-excerpt] svg path')?.getTotalLength()>12"));
   await press(save);
   await run('getSelection().removeAllRanges()');
   await settle();
@@ -574,7 +574,9 @@ export async function checkCache(send, evaluate) {
   `);
   await settle();
   let picker = await chooseStyles();
+  assert.equal(await picker.read('this.querySelectorAll("button[data-line],button[data-color]").length'),9);
   assert.equal(await picker.read('this.querySelectorAll("button").length'),9);
+  assert.equal(await run("document.querySelector('[data-refined-chatgpt-excerpt] + [data-refined-chatgpt-write-note]').textContent"),'写想法');
   for (const [value,expected] of [['light','rgb(255, 255, 255)'],['dark','rgb(50, 50, 52)']]) {
     await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value}]});
     await settle();
@@ -779,7 +781,7 @@ export async function checkCache(send, evaluate) {
     menu.style.cssText='position:fixed;display:flex;left:340px;top:210px';
     menu.append(ask);
     const buttons=()=>[...document.querySelectorAll('${save}')];
-    const mode=()=>buttons().map(b=>b.matches(':popover-open')?'floating':b.nextElementSibling===ask?'inline':'other');
+    const mode=()=>buttons().map(b=>b.closest('[data-refined-chatgpt-selection]:popover-open')?'floating':b.nextElementSibling?.matches('[data-refined-chatgpt-write-note]') && b.nextElementSibling.nextElementSibling===ask?'inline':'other');
     const select=(start,end)=>getSelection().setBaseAndExtent(start,0,end,0);
     const clear=()=>getSelection().removeAllRanges();
   `);
@@ -1589,7 +1591,7 @@ export async function checkCache(send, evaluate) {
     select('thought');
   `);
   await wait(220);
-  assert.ok(await run("ask.previousElementSibling?.textContent==='摘记'"));
+  assert.ok(await run("ask.previousElementSibling?.textContent==='写想法' && ask.previousElementSibling.previousElementSibling?.textContent==='摘记'"));
   await press(save);
   const thoughtRows = () => run("state()['excerpts:v1:first-turn']");
   const [thinking] = await thoughtRows();

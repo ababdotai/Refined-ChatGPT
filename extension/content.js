@@ -22,7 +22,7 @@
   const replyResize = new ResizeObserver(entries => {
     for (const {target,contentRect} of entries) tools.get(target)?.fit(contentRect.width);
   });
-  const {storage,logoURL} = globalThis.RefinedChatGPTContext;
+  const {storage} = globalThis.RefinedChatGPTContext;
   let defaultMode = 'editable';
   let modeChanged = false;
   let busy = false;
@@ -151,17 +151,18 @@
         --hover:color-mix(in srgb,currentColor 5%,transparent)}
       button{font:inherit;cursor:pointer;display:inline-flex;align-items:center;color:inherit;
         background:none;border:0;white-space:nowrap;border-radius:999px;padding:0 11px;height:32px;box-sizing:border-box}
-      .main{border:1px solid var(--line)}
-      .markdown{margin-right:6px}
+      .main{height:var(--action-size,32px);border-radius:8px;gap:5px;padding:0 8px;justify-content:center}
+      .main svg{width:18px;height:18px;flex:none;stroke:currentColor;stroke-width:1.8;fill:none;
+        stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+      .markdown{margin-right:2px}
       @media(prefers-reduced-motion:no-preference){button,.choice label{transition:background-color .14s}}
-      .logo{width:19px;height:19px;flex:none;margin-right:4px;pointer-events:none}
-      .extra{white-space:pre}
       :host([lang="en"]) .menu{width:340px}
       button:hover,button:focus-visible,button[aria-expanded=true]{background:var(--hover)}
       button:active{background:var(--line)}
       button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
-      .feishu{border-right:0;border-radius:999px 0 0 999px;padding-right:3px}
-      .options{border-left:0;border-radius:0 999px 999px 0;padding:0 10px 0 6px}
+      .feishu{padding-right:5px}
+      .feishu svg{fill:currentColor;stroke:none}
+      .options{padding:0 6px;min-width:24px}
       .options::before{content:"";width:6px;height:6px;transform:rotate(225deg);border:solid currentColor;
         border-width:0 1.6px 1.6px 0;margin:3px 2px 0;opacity:.65}
       .options.below[aria-expanded=true]::before{transform:rotate(45deg);margin:0 2px 3px}
@@ -187,17 +188,13 @@
         color:light-dark(#202124,#f5f5f5);border-color:light-dark(var(--line),#fff2)}
       :host-context(html[data-refined-chatgpt-theme]) .choice label{color:light-dark(#1c64d8,#8fbaff)}
       :host-context(html[data-refined-chatgpt-theme]) .choice input{color-scheme:inherit}
-      @media(max-width:720px){.main{padding-inline:5px;font-size:12px}.extra{display:none}}
-      @media(max-width:480px){.short{display:none}}
-      @media(min-width:481px){.tiny{display:none}}
-      :host([data-compact]) .main{padding-inline:5px;font-size:12px}
-      :host([data-compact]) .extra,:host([data-tiny]) .short{display:none}
-      :host([data-tiny]) .tiny{display:inline}
       :host([data-inline]){align-self:center;vertical-align:middle}
-      :host([data-tight]) .logo{width:16px;height:16px;margin-right:2px}
-      :host([data-tight]) .main{padding-inline:3px}
-      :host([data-tight]) .markdown{margin-right:4px}
-      :host([data-tight]) .options{padding-right:6px}
+      :host([data-compact]) .main{gap:4px;padding-inline:5px;font-size:12px}
+      .short,:host([data-tiny]) .prefix,:host([data-tight]) .markdown .name{display:none}
+      :host([data-tight]) .short{display:inline}
+      :host([data-tight]) .main{padding-inline:2px;gap:2px;min-width:24px}
+      :host([data-tight]) .main svg{width:16px;height:16px}
+      :host([data-text-only]) .main svg{display:none}
     `;
     const menu = document.createElement('div');
     menu.className = 'menu';
@@ -267,28 +264,40 @@
       return el;
     }
 
-    function action(prefix, label, short, onPress) {
-      const el = button(root, prefix + label, onPress);
+    function action(prefix,label,d,onPress) {
+      const el = button(root,prefix+label,onPress);
       el.className = 'main';
-      const logo = document.createElement('img');
-      logo.className = 'logo';
-      logo.alt = '';
-      logo.draggable = false;
-      if (logoURL) logo.src = logoURL;
-      logo.addEventListener('error', () => logo.remove());
-      el.append(logo);
-      for (const [cls, text] of [['extra', prefix], ['short', label], ['tiny', short]]) {
-        const span = document.createElement('span');
-        span.className = cls;
-        span.textContent = text;
-        el.append(span);
-      }
+      const ns = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(ns,'svg');
+      svg.setAttribute('viewBox','0 0 24 24');
+      svg.setAttribute('aria-hidden','true');
+      const path = document.createElementNS(ns,'path');
+      path.setAttribute('d',d);
+      svg.append(path);
+      const caption = document.createElement('span');
+      const verb = document.createElement('span');
+      verb.className = 'prefix';
+      verb.textContent = prefix;
+      caption.className = 'name';
+      caption.append(verb,label);
+      el.append(svg,caption);
       return el;
     }
-    const markdown = action(t('markdownPrefix'), 'Markdown', 'MD', () => copy('markdown'));
+    const markdown = action(t('markdownPrefix'),'Markdown',
+      'M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM5.5 15V9l3 3.5 3-3.5v6M17 9v6m-2.5-2.5L17 15l2.5-2.5',
+      () => copy('markdown'));
     markdown.classList.add('markdown');
+    const short=document.createElement('span');
+    short.className='short';
+    short.textContent='MD';
+    markdown.append(short);
     markdown.title += ' · ' + t('markdownHint');
-    const feishu = action(t('feishuPrefix'), t('feishu'), t('feishu'), () => copy(defaultMode));
+    // 单色飞书标志。用留白分开两翼和尾羽。
+    const feishu = action(t('feishuPrefix'),t('feishu'),
+      'M1.8 4.3C6.1 4.3 8.9 5.2 11 7.1C9.3 9.1 8.3 11.4 6.1 13.2C3.4 11 2.1 7.9 1.2 5Q1 4.3 1.8 4.3Z'+
+      'M1.2 17.1C11.3 15.6 10.2 3.2 22.6 3Q23.6 3 23 3.9C21.2 6.5 20.7 9.7 18.8 12.1C15.1 17 8.5 18 1.3 17.8Q.3 17.6 1.2 17.1Z'+
+      'M3 19.2C8.9 19.4 14.5 18.2 18.4 14.9C15.9 21.2 9.6 22.2 3 19.2Z',
+      () => copy(defaultMode));
     feishu.classList.add('feishu');
     const more = button(root, t('options'), () => {
       if (menu.matches(':popover-open')) return menu.hidePopover();
@@ -370,6 +379,12 @@
     });
     let observed;
     const nativeWidths=new WeakMap();
+    function density(level) {
+      host.toggleAttribute('data-compact',level>=1);
+      host.toggleAttribute('data-tiny',level>=2);
+      host.toggleAttribute('data-tight',level>=3);
+      host.toggleAttribute('data-text-only',level>=4);
+    }
     function place(row) {
       if (row !== observed) {
         rowResize.disconnect();
@@ -381,7 +396,7 @@
       }
       let inline=false;
       if (row) {
-        // 按第一行的实际余量选用 GPT 的完整、短文案和 MD 三档按钮。
+        // 按第一行的实际余量收紧间距，最窄时仍保留 MD 和飞书两个可见名称。
         const box=row.getBoundingClientRect(), parent=row.parentElement.getBoundingClientRect();
         const css=getComputedStyle(row);
         const gap=parseFloat(css.columnGap)||0;
@@ -400,13 +415,16 @@
         const fill=spacer(last) ? last : null;
         const used=siblings.reduce((sum,el)=>sum+(el===fill ? 0 : el.offsetWidth)+gap,0);
         const room=end-box.left-used-parseFloat(css.paddingInlineStart)-parseFloat(css.paddingInlineEnd);
-        inline=room>=100;
+        inline=room>=80;
         if (inline) {
           const buttons=siblings.filter(el=>el.matches('button,[role=button],.ds-icon-button,.icon-button') ||
             el.querySelector('button,[role=button],.ds-icon-button,.icon-button'));
           for (const el of buttons) {
             if (host.parentElement!==row || !nativeWidths.has(el)) nativeWidths.set(el,el.offsetWidth);
           }
+          // 只跟随原生图标行的可点高度，保留足够的触控区域。
+          const height=buttons.find(el=>el.offsetHeight)?.offsetHeight || 32;
+          host.style.setProperty('--action-size',Math.max(28,Math.min(36,height))+'px');
           host.toggleAttribute('data-inline',true);
           if (host.parentElement!==row || (trailing && host.nextElementSibling!==fill)) row.insertBefore(host,fill);
           // 宿主可能有固定宽度、换行或 flex 收缩。核对放入后的实际布局。
@@ -419,27 +437,35 @@
                   Math.abs(p.top+p.bottom-r.top-r.bottom)<12;
               });
           };
-          inline=[0,1,2,3].some(level=>{
-            host.toggleAttribute('data-compact',level>=1);
-            host.toggleAttribute('data-tiny',level>=2);
-            host.toggleAttribute('data-tight',level===3);
+          inline=[0,1,2,3,4].some(level=>{
+            density(level);
             return fits();
           });
         }
       }
       if (!inline) {
         host.removeAttribute('data-inline');
-        host.removeAttribute('data-tight');
-        fit(reply.clientWidth);
+        host.style.removeProperty('--action-size');
         const anchor=row && (sites.key==='deepseek' || !reply.contains(row)) ? row : reply;
         if (anchor.nextElementSibling!==host) anchor.after(host);
+        fit(reply.clientWidth);
       }
       if (menu.matches(':popover-open')) positionMenu();
     }
     function fit(width) {
-      if (!host.hasAttribute('data-inline')) {
-        host.toggleAttribute('data-compact',width>0 && width<540);
-        host.toggleAttribute('data-tiny',width>0 && width<400);
+      if (!host.hasAttribute('data-inline') && width>0) {
+        // ChatGPT 主栏和侧聊的可用余量不同，不能用整个窗口的宽度判断。
+        const row=host.parentElement;
+        if (!native && row && host.previousElementSibling!==reply) {
+          const gap=parseFloat(getComputedStyle(row).columnGap)||0;
+          for (const el of row.children) {
+            if (el!==host && el.offsetWidth && getComputedStyle(el).position!=='absolute') width-=el.offsetWidth+gap;
+          }
+        }
+        for (const level of [0,1,2,3,4]) {
+          density(level);
+          if (host.offsetWidth<=width) break;
+        }
       }
       if (menu.matches(':popover-open')) positionMenu();
       if (status.matches(':popover-open')) positionStatus();
@@ -510,12 +536,14 @@
       const row = container && replies.length === 1 ? toolbar(container, replies[0]) : null;
       for (const reply of replies) {
         if (!tools.has(reply)) tools.set(reply, makeTools(reply));
-        const {host} = tools.get(reply);
+        const {host,fit} = tools.get(reply);
         if (row) {
-          if (row.lastElementChild !== host) row.append(host);
+          if (row.lastElementChild === host) continue;
+          row.append(host);
         } else if (reply.nextElementSibling !== host) {
           reply.after(host);
-        }
+        } else continue;
+        fit(reply.clientWidth);
       }
     }
   }
@@ -529,7 +557,7 @@
     if (record.type === 'childList' && messages.waiting(record.target)) return true;
     if (record.type === 'attributes') {
       if (!sites.adapter) return true;
-      if (record.target.closest('[data-refined-chatgpt-figure],[data-refined-chatgpt-excerpt],[data-refined-chatgpt-copy]')) return false;
+      if (record.target.closest('[data-refined-chatgpt-figure],[data-refined-chatgpt-excerpt],[data-refined-chatgpt-write-note],[data-refined-chatgpt-selection],[data-refined-chatgpt-copy]')) return false;
       return record.target.matches(marker) || record.target.querySelector(marker) ||
         record.target.closest(answer) || tools.has(record.target);
     }
