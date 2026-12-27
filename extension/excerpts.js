@@ -1,4 +1,4 @@
-// 用户确认摘记、选定样式或保存想法时才写入。正文定位使用消息标识、文字偏移和滚动位置。
+// 用户确认摘记、选定样式或保存笔记时才写入。正文定位使用消息标识、文字偏移和滚动位置。
 (() => {
   'use strict';
   const sites = globalThis.RefinedChatGPTPlatforms;
@@ -17,35 +17,98 @@
   const popup = adapters?.selectionGroup || '[data-selection-popup]';
   const controls = adapters?.selectionControl || '[data-selection-shortcut],button,[role="button"],[role="menuitem"],[class~="cursor-pointer"]';
 
-  // 选区、保存偏移和重建高亮使用同一份正文，避免把工具栏或同文的思考过程算进去。
-  function* textNodes(root,range) {
+  const {mathSelector,mathInfo,citationSelector} = globalThis.RefinedChatGPTCopy;
+  const formula = mathSelector + ',[data-math-source]';
+  const block = 'p,li,div,blockquote,pre,td,th,h1,h2,h3,h4,h5,h6,.katex-display';
+  // 引用徽标可能是不可选的链接，普通正文链接仍按文字处理。
+  function badge(node) {
+    return node.matches(citationSelector) || (node.matches('a,[role="link"],span') &&
+      !node.matches(formula) && getComputedStyle(node).userSelect === 'none');
+  }
+
+  // 混排选区、偏移和回跳共用同一套映射。旧摘记沿用原来的纯文本坐标，不改写存储。
+  function passage(root,range,rich) {
+    const nodes = [], gaps = [];
+    let mixed = false, blocked = false, newline = false;
     const walker = document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,node => {
       if (range && !range.intersectsNode(node)) return NodeFilter.FILTER_REJECT;
       if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
-      return node.matches(skip) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+      if (rich && badge(node)) {
+        mixed = true;
+        gaps.push(node);
+        return NodeFilter.FILTER_REJECT;
+      }
+      if (node.matches(skip)) {
+        if (rich && range && node.textContent.trim() && !node.matches('[hidden],.hidden,.sr-only,script,style') &&
+            node.checkVisibility({visibilityProperty:true})) blocked = true;
+        return NodeFilter.FILTER_REJECT;
+      }
+      // CSS 隐藏的副本不一定带 hidden。display:contents 自身没有盒子，仍要检查子节点。
+      if (rich && !node.checkVisibility({visibilityProperty:true}) && getComputedStyle(node).display !== 'contents') {
+        if (node.textContent.trim()) mixed = true;
+        return NodeFilter.FILTER_REJECT;
+      }
+      if (rich && node.matches(formula) && !node.closest('pre,code')) {
+        // 可见排版层通常 aria-hidden，另有一份 MathML 和 TeX。整式只取一次。
+        const {tex,display,linear,readable} = mathInfo(node);
+        const source = (tex || node.dataset.mathSource || '').trim();
+        const fence = display || node.dataset.mathDisplay === 'true' ? '$$' : '$';
+        const data = source ? fence + source + fence : linear || readable || node.querySelector('.katex-html')?.textContent;
+        if (data) {
+          mixed = true;
+          nodes.push({node,data,newline});
+          newline = false;
+          return NodeFilter.FILTER_REJECT;
+        }
+      }
+      if (rich && node.localName === 'br') newline = true;
+      return NodeFilter.FILTER_SKIP;
     });
-    while (walker.nextNode()) yield walker.currentNode;
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      nodes.push({node,data:node.data,newline});
+      newline = false;
+    }
+    return {nodes,gaps,mixed,blocked};
+  }
+  function startAt(range,node,offset) {
+    if (node.nodeType === Node.TEXT_NODE) range.setStart(node,offset);
+    else range.setStartBefore(node);
+  }
+  function endAt(range,node,offset) {
+    if (node.nodeType === Node.TEXT_NODE) range.setEnd(node,offset);
+    else range.setEndAfter(node);
   }
 
   function readSelection(inThread) {
     const sel = getSelection();
     if (sel?.rangeCount !== 1 || sel.isCollapsed) return;
     const raw = sel.getRangeAt(0);
-    const common = element(raw.commonAncestorContainer);
-    if (!common || common.closest(controlsOrHidden)) return;
+    let common = element(raw.commonAncestorContainer);
+    // 选区的两端也可能都在公式的可见层。
+    let math;
+    while ((math = common?.closest(formula))) common = math.parentElement;
+    if (!common || common.closest(controlsOrHidden + ',' + citationSelector)) return;
     const text = sel.toString().trim();
     if (!text) return;
+    const {nodes,gaps,mixed,blocked} = passage(common,raw,true);
     // 三击末段时终点可能在回答外的占位元素，反向拖选也一样。只收紧副本，
     // 保留原生选区和换行，并核对没有裁掉另一条消息或不可摘记的可见文字。
     const range = raw.cloneRange();
-    let root, answer, last, end, included = '';
-    for (const node of textNodes(common,raw)) {
-      const from = node === raw.startContainer ? raw.startOffset : 0;
-      const to = node === raw.endContainer ? raw.endOffset : node.length;
-      const part = node.data.slice(from,to);
-      if (!part.trim()) continue;
+    const visibleText = compact(text);
+    let root, answer, last, end, previous, cursor = 0, included = '';
+    for (const {node,data,newline} of nodes) {
+      // 元素的 DOM 偏移量是子节点数，不能当作公式源码的字符下标。
+      const plain = node.nodeType === Node.TEXT_NODE;
+      const from = plain && node === raw.startContainer ? raw.startOffset : 0;
+      const to = plain && node === raw.endContainer ? raw.endOffset : data.length;
+      const part = data.slice(from,to);
+      if (!part.trim()) {
+        if (root) included += part;
+        continue;
+      }
+      const start = element(node);
       if (!root) {
-        const start = node.parentElement;
         answer = !start.closest(prompt);
         if (start.closest(controlsOrHidden)) return;
         const selector = !answer ? prompt : start.closest(thought) ? thoughtText : assistant;
@@ -53,16 +116,30 @@
         if (!root) return;
         while (root.parentElement?.closest(selector)) root = root.parentElement.closest(selector);
         if (!inThread(root)) return;
-        range.setStart(node,from + part.length - part.trimStart().length);
+        startAt(range,node,from + part.length - part.trimStart().length);
       }
       if (!root.contains(node)) return;
+      if (mixed) {
+        // 允许公式的排版文字和源码不同，周围的正文仍须按顺序出现在浏览器选区中。
+        if (plain) {
+          const value = compact(part);
+          const index = visibleText.indexOf(value,cursor);
+          if (index < 0) return;
+          cursor = index + value.length;
+        }
+        const current = start.closest(block);
+        if (last && (newline || previous !== current)) included = included.trimEnd() + '\n';
+        previous = current;
+      }
       included += part;
       last = node;
       end = from + part.trimEnd().length;
     }
-    if (!root || compact(included) !== compact(text)) return;
-    range.setEnd(last,end);
-    if (range.getClientRects().length) return {root,range,text,answer};
+    if (!root) return;
+    // 只有同一条消息内的已知混排允许重建文字。未知控件和跨消息仍拒绝。
+    if (mixed ? blocked || !root.contains(common) : compact(included) !== visibleText) return;
+    endAt(range,last,end);
+    if (range.getClientRects().length) return {root,range,text:mixed ? included.trim() : text,answer,mixed,gaps};
   }
 
   // 页面选区在块间可能包含额外换行，而 DOM 文本直接相连。仅匹配时忽略空白，
@@ -79,12 +156,12 @@
     }
     const range = document.createRange();
     let index = 0;
-    for (const node of nodes) {
-      for (let i = 0; i < node.length; i++) {
-        if (/\s/.test(node.data[i])) continue;
-        if (index === best) range.setStart(node,i);
+    for (const {node,data} of nodes) {
+      for (let i = 0; i < data.length; i++) {
+        if (/\s/.test(data[i])) continue;
+        if (index === best) startAt(range,node,i);
         if (++index === best + needle.length) {
-          range.setEnd(node,i + 1);
+          endAt(range,node,i + 1);
           if (layout?.watch(range.startContainer.parentElement) || layout?.watch(node.parentElement)) return;
           if (range.getClientRects().length) return range;
           return;
@@ -132,24 +209,39 @@
     }
   }
 
+  // 定位仍然用一个连续范围。绘制时断开引用标签，避免笔记预览、常驻标记或回跳染到来源按钮。
+  function paintedRanges(range,gaps) {
+    const parts = [];
+    let rest = range;
+    for (const gap of gaps || []) {
+      if (!rest.intersectsNode(gap)) continue;
+      const before = rest.cloneRange();
+      before.setEndBefore(gap);
+      parts.push(before);
+      rest = rest.cloneRange();
+      rest.setStartAfter(gap);
+    }
+    return [...parts,rest];
+  }
   // CSS.highlights 是全页共享的。同色摘记放在同一个 Highlight，按栏移除自己的 Range。
-  function addMark(name,range,priority = 0) {
+  function addMark(name,range,gaps,priority = 0) {
     let mark = CSS.highlights.get(name);
     if (!mark) {
       mark = new Highlight();
       mark.priority = priority;
       CSS.highlights.set(name,mark);
     }
-    mark.add(range);
+    let parts = paintedRanges(range,gaps);
+    for (const part of parts) mark.add(part);
     function remove() {
-      mark.delete(range);
+      for (const part of parts) mark.delete(part);
       if (!mark.size && CSS.highlights.get(name) === mark) CSS.highlights.delete(name);
     }
     // 正文重排时只替换本栏的范围。保持同一个 Highlight、其他栏和原有到期时间。
-    remove.replace = next => {
-      mark.delete(range);
-      range = next;
-      mark.add(range);
+    remove.replace = (next,gaps) => {
+      for (const part of parts) mark.delete(part);
+      parts = paintedRanges(next,gaps);
+      for (const part of parts) mark.add(part);
     };
     return remove;
   }
@@ -284,12 +376,12 @@
       action.setAttribute('aria-label',t(key));
       if (!failure) action.title = caption.textContent+' · '+t('excerptStyle');
     }
-    function endOffset(root,range) {
+    function endOffset(root,range,mixed) {
       const prefix = range.cloneRange();
       prefix.setStart(root,0);
       let length = 0;
-      for (const node of textNodes(root,prefix)) {
-        length += compact(node === prefix.endContainer ? node.data.slice(0,prefix.endOffset) : node.data).length;
+      for (const {node,data} of passage(root,prefix,mixed).nodes) {
+        length += compact(node === prefix.endContainer ? data.slice(0,prefix.endOffset) : data).length;
       }
       return length;
     }
@@ -302,12 +394,12 @@
         !node.parentElement.closest(thoughtText) && !node.closest(excluded));
       return parts.indexOf(root) + 1;
     }
-    function selectedRow({root,range,text,answer}) {
+    function selectedRow({root,range,text,answer,mixed}) {
       const container = scrollParent(root);
       const {id,hint} = identity(root);
       const top = Math.round(range.getBoundingClientRect().top + container.scrollTop - origin(container));
-      const offset = endOffset(root,range);
-      return {id,hint,answer,thought:thoughtKey(root),offset,top,text,chapter:chapterFor(root)};
+      const offset = endOffset(root,range,mixed);
+      return {id,hint,answer,thought:thoughtKey(root),offset,top,text,...(mixed && {mixed:true}),chapter:chapterFor(root)};
     }
     function samePassage({id,hint,answer,thought,offset,top,text,chapter},other) {
       return !other.kind && other.answer === answer && other.thought === thought && other.text === text && other.offset === offset &&
@@ -344,8 +436,8 @@
         const match = visible.get(row.uid);
         if (!match) return samePassage(selectedRow(selected),row);
         if (match.root !== root || match.range.collapsed) return false;
-        offset ??= endOffset(root,range);
-        return endOffset(root,match.range) === offset;
+        offset ??= endOffset(root,range,selected.mixed);
+        return endOffset(root,match.range,selected.mixed) === offset;
       });
     }
     function updateAction(selected) {
@@ -442,6 +534,7 @@
       if (!current || current.path !== sites.session()) return;
       if (!notes.ready()) return;
       const range = passage && tracked.range.cloneRange();
+      const gaps = tracked?.gaps;
       const root = tracked?.root;
       const row = saved || {...passage,...ink.styleOf(current.ink)};
       dismiss();
@@ -451,7 +544,7 @@
         removeDraft?.();
         removeDraft = null;
         if (style && CSS.highlights && session===current && root.isConnected && !range.collapsed) {
-          removeDraft = addMark('refined-chatgpt-excerpt-'+style.line+'-'+style.color,range);
+          removeDraft = addMark('refined-chatgpt-excerpt-'+style.line+'-'+style.color,range,gaps);
         }
       }
       notes.open(row,async (value,style) => {
@@ -462,7 +555,7 @@
           if (!matches.length) {
             return [{uid:crypto.randomUUID(),...passage,...style,note:value},...rows];
           }
-          // 先选颜色后立即写想法时，样式写入可能还在队列中。
+          // 先选颜色后立即写笔记时，样式写入可能还在队列中。
           if (matches.length !== 1 || notes.text(matches[0])) throw new notes.Changed();
           return notes.update(rows,matches[0],value);
         });
@@ -875,19 +968,25 @@
           if (candidates.length || (target?.chapter?.anchor &&
               entries.some(row=>row.chapter?.anchor===target.chapter.anchor))) watched?.add(root);
           if (!candidates.length) continue;
-          const nodes = [...textNodes(root)];
-          const text = nodes.map(node => compact(node.data)).join('');
+          const versions = new Map();
           for (const row of candidates) {
+            const mixed = !!row.mixed;
+            if (!versions.has(mixed)) {
+              const body = passage(root,null,mixed);
+              body.text = body.nodes.map(part => compact(part.data)).join('');
+              versions.set(mixed,body);
+            }
+            const {nodes,text,gaps} = versions.get(mixed);
             const range = rangeOf(nodes,text,row,deferred);
             if (!range) continue;
             if (session.restore?.get(row.uid)===null) {
-              if (endOffset(root,range)!==row.offset) continue;
+              if (endOffset(root,range,mixed)!==row.offset) continue;
               session.restore.set(row.uid,target.chapter.instance);
             }
             const container = scrollParent(root);
             const top = range.getBoundingClientRect().top + container.scrollTop - origin(container);
             const distance = Math.abs(row.top - top);
-            if (!found.has(row) || distance < found.get(row).distance) found.set(row,{root,range,container,top,distance});
+            if (!found.has(row) || distance < found.get(row).distance) found.set(row,{root,range,gaps,container,top,distance});
           }
         }
       }
@@ -932,11 +1031,11 @@
         visible.set(row.uid,match);
         const {line,color} = ink.styleOf(row);
         const name = 'refined-chatgpt-excerpt-'+line+'-'+color;
-        active.push(addMark(name,match.range));
+        active.push(addMark(name,match.range,match.gaps));
       }
       if (flashing) {
-        const range = found.get(flashing)?.range;
-        if (range) removeFlash.replace(range);
+        const match = found.get(flashing);
+        if (match) removeFlash.replace(match.range,match.gaps);
         else clearFlash();
       }
       painted?.(visible);
@@ -952,7 +1051,8 @@
           'data-turn','data-message-author-role','data-chatgpt-user-message','data-chatgpt-assistant-response','data-turn-response',
           'data-final-response','data-turn-transcript','data-response-body','data-markdown-animated','data-turn-section',
           'data-turn-recap','data-markdown-text-style','data-selected-text-overlay-target','data-transcript-key',
-          'data-history-section','data-open','aria-hidden','hidden','inert','class',...globalThis.RefinedChatGPTMessages.attributes]});
+          'data-history-section','data-open','aria-hidden','hidden','inert','class','data-tex','data-latex','data-math',
+          'data-math-source','data-math-display',...globalThis.RefinedChatGPTMessages.attributes]});
     }
     function clearFlash() {
       clearTimeout(flashTimer);
@@ -960,11 +1060,11 @@
       removeFlash?.();
       removeFlash = null;
     }
-    function markJump(range) {
+    function markJump(range,gaps) {
       removeFlash?.();
-      removeFlash = addMark('refined-chatgpt-excerpt-jump-'+ink.styleOf(flashing).color,range,1);
+      removeFlash = addMark('refined-chatgpt-excerpt-jump-'+ink.styleOf(flashing).color,range,gaps,1);
     }
-    function flash(row,{node,range}) {
+    function flash(row,{node,range,gaps}) {
       if (node) {
         if (!matchMedia('(prefers-reduced-motion: reduce)').matches) node.animate([
           {outline:'3px solid #3b82f6',outlineOffset:'3px'},
@@ -975,7 +1075,7 @@
       if (!CSS.highlights || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       clearFlash();
       flashing = row;
-      markJump(range);
+      markJump(range,gaps);
       flashTimer = setTimeout(clearFlash,700);
     }
     signal.addEventListener('abort',() => {

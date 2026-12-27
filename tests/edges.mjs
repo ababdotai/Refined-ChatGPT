@@ -6,9 +6,10 @@ import {checkTransitions} from './transitions.mjs';
 import {checkRenderedReplies} from './rendered.mjs';
 import {checkNative} from './native.mjs';
 import {checkNotes} from './notes.mjs';
+import {checkMixed} from './mixed-selection.mjs';
 import {checkLoading} from './loading.mjs';
 
-export async function checkEdges(send,run,dir,{nativeOnly,notesOnly} = {}) {
+export async function checkEdges(send,run,dir,{nativeOnly,notesOnly,chatgptOnly} = {}) {
   const page=prepareLab(dir);
   await send('Page.enable');
   let sequence=0;
@@ -89,9 +90,10 @@ export async function checkEdges(send,run,dir,{nativeOnly,notesOnly} = {}) {
     await point(bookmark);
     assert.equal(await run('saved()[0]?.kind'),'table');
   }
-  await checkNotes({send,run,settle,test,point,wait,sites,action,mark,keys});
-  if (!notesOnly) await checkNative({send,run,settle,test,point,wait});
-  if (nativeOnly || notesOnly) {
+  await checkMixed({send,run,settle,test,point,wait});
+  if (!chatgptOnly) await checkNotes({send,run,settle,test,point,wait,sites,action,mark,keys});
+  if (!notesOnly && !chatgptOnly) await checkNative({send,run,settle,test,point,wait});
+  if (nativeOnly || notesOnly || chatgptOnly) {
     await send('Page.removeScriptToEvaluateOnNewDocument',{identifier});
     assert.equal(errors.length,0,errors.join('\n'));
     return;

@@ -774,13 +774,13 @@ export async function checkNative({send,run,settle,test,point,wait}) {
       assert.deepEqual(await run('check()'),[false,false,1]);
       assert.deepEqual(await run('widths()'),await run('initial'));
       const labels=`['${action}','[data-refined-chatgpt-write-note]'].map(s=>document.querySelector(s).innerText.trim())`;
-      assert.deepEqual(await run(labels),['摘记','写想法']);
+      assert.deepEqual(await run(labels),['摘记','笔记']);
       await run(`menu.style.width=(originalWidth+54)+'px';
         let moves=0;
         new MutationObserver(changes=>moves+=changes.length).observe(bar,{childList:true})`);
       await wait(180);
       assert.deepEqual(await run('check()'),[true,true,1]);
-      assert.deepEqual(await run(labels),['摘记','写想法']);
+      assert.deepEqual(await run(labels),['摘记','笔记']);
       assert.deepEqual(await run('widths()'),await run('initial'));
       const stable=await run('moves');
       await wait(180);

@@ -343,7 +343,7 @@ export async function checkCache(send, evaluate) {
   assert.equal((await run('getSelection().toString()')).trim(),'Latency');
   await run('document.body.append(native)');
   await wait(260);
-  assert.deepEqual(await run('Array.from(native.children,el=>el.textContent)'),['摘记','写想法','询问 ChatGPT','在侧边聊天中提问']);
+  assert.deepEqual(await run('Array.from(native.children,el=>el.textContent)'),['摘记','笔记','询问 ChatGPT','在侧边聊天中提问']);
   assert.ok(await run('native.firstChild.querySelector("svg path")?.getTotalLength()>12 && !native.firstChild.querySelector("img")'));
   await run("native.firstChild.click()");
   assert.equal(await run("state()['excerpts:v1:topic-a']"),undefined);
@@ -576,7 +576,7 @@ export async function checkCache(send, evaluate) {
   let picker = await chooseStyles();
   assert.equal(await picker.read('this.querySelectorAll("button[data-line],button[data-color]").length'),9);
   assert.equal(await picker.read('this.querySelectorAll("button").length'),9);
-  assert.equal(await run("document.querySelector('[data-refined-chatgpt-excerpt] + [data-refined-chatgpt-write-note]').textContent"),'写想法');
+  assert.equal(await run("document.querySelector('[data-refined-chatgpt-excerpt] + [data-refined-chatgpt-write-note]').textContent"),'笔记');
   for (const [value,expected] of [['light','rgb(255, 255, 255)'],['dark','rgb(50, 50, 52)']]) {
     await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value}]});
     await settle();
@@ -1591,7 +1591,7 @@ export async function checkCache(send, evaluate) {
     select('thought');
   `);
   await wait(220);
-  assert.ok(await run("ask.previousElementSibling?.textContent==='写想法' && ask.previousElementSibling.previousElementSibling?.textContent==='摘记'"));
+  assert.ok(await run("ask.previousElementSibling?.textContent==='笔记' && ask.previousElementSibling.previousElementSibling?.textContent==='摘记'"));
   await press(save);
   const thoughtRows = () => run("state()['excerpts:v1:first-turn']");
   const [thinking] = await thoughtRows();

@@ -42,7 +42,7 @@ export async function checkNotes({send,run,settle,test,point,wait,sites,action,m
     await point(action,false);
     return ui(palette);
   }
-  for (const [i,site] of sites.entries()) await test(site,'写想法、新建、改写、重挂、搜索和只删想法',async()=>{
+  for (const [i,site] of sites.entries()) await test(site,'笔记、新建、改写、重挂、搜索和只删笔记',async()=>{
     try {
       const narrow = i%2 === 1;
       await resize(narrow ? 360 : 1160);
@@ -56,7 +56,7 @@ export async function checkNotes({send,run,settle,test,point,wait,sites,action,m
         const row=document.querySelector('.demo-options');
         return {d:path.getAttribute('d'),width:svg.getBoundingClientRect().width,
           firstLevel:row.firstElementChild.matches('${action}') && row.firstElementChild.nextElementSibling===note &&
-            note.ariaLabel==='写想法' && document.querySelectorAll('${write}').length===1 &&
+            note.ariaLabel==='笔记' && document.querySelectorAll('${write}').length===1 &&
             !document.querySelector('${palette}') && note.getBoundingClientRect().right<=innerWidth,
           fits:box.x>=1 && box.y>=1 && box.x+box.width<=23 && box.y+box.height<=23};
       })()`);
@@ -108,7 +108,7 @@ export async function checkNotes({send,run,settle,test,point,wait,sites,action,m
       assert.equal(await run(mark+'?.size'),1);
       await run('text()');
       await wait(180);
-      assert.equal(await run(`document.querySelector('${write}').textContent`),'编辑想法');
+      assert.equal(await run(`document.querySelector('${write}').textContent`),'编辑笔记');
       await point(write);
       const second = await ui(editor);
       assert.equal(await second.read('$("textarea").value'),value);
@@ -120,7 +120,7 @@ export async function checkNotes({send,run,settle,test,point,wait,sites,action,m
       await sidebar.click('input');
       await insert('记录天气');
       assert.ok(await sidebar.read(aligned));
-      assert.equal(await sidebar.read('$(".write-note").ariaLabel'),'编辑想法');
+      assert.equal(await sidebar.read('$(".write-note").ariaLabel'),'编辑笔记');
       assert.equal(await sidebar.read('$(".note-preview mark")?.textContent'),'记录天气');
       assert.equal(await sidebar.read('$(".write-note path").getAttribute("d")'),glyph.d);
       await shot(site+'-list');
@@ -200,7 +200,7 @@ export async function checkNotes({send,run,settle,test,point,wait,sites,action,m
   } finally {
     await send('Page.removeScriptToEvaluateOnNewDocument',early);
   }
-  await test('chatgpt','长摘记右侧写想法图标、悬停提示、下方预览与点击编辑',async()=>{
+  await test('chatgpt','长摘记右侧笔记图标、悬停提示、下方预览与点击编辑',async()=>{
     await run(`chrome.i18n.getUILanguage=()=>'en';dispatchEvent(new Event('languagechange'));
       thread.querySelector('.passage').textContent='比较两块样地的温度时，每天在同一时间读数，并记录当天的天气、光照和风速，便于判断差异的来源。';
       text()`);
@@ -345,7 +345,7 @@ export async function checkNotes({send,run,settle,test,point,wait,sites,action,m
     await conflict.click('.cancel');
     await conflict.click('.cancel');
   });
-  await test('chatgpt','写想法时切换对话不串写',async()=>{
+  await test('chatgpt','写笔记时切换对话不串写',async()=>{
     await selectNote();
     const bubble = await ui(editor);
     await insert('留在原对话');
@@ -386,7 +386,7 @@ export async function checkNotes({send,run,settle,test,point,wait,sites,action,m
     await run(`window.confirm=msg=>{window.warning=msg;return false}`);
     await hover();
     await point(action);
-    assert.match(await run('window.warning'),/想法/);
+    assert.match(await run('window.warning'),/笔记/);
     assert.deepEqual(await run('saved()'),[original]);
     await run('clear();const other=thread.querySelectorAll(".passage")[2];other.scrollIntoView({block:"center"})');
     await settle();
@@ -394,7 +394,7 @@ export async function checkNotes({send,run,settle,test,point,wait,sites,action,m
     await wait(200);
     await point(action,false);
     const bar = await ui(palette);
-    assert.equal(await run(`document.querySelector('${write}').textContent`),'写想法');
+    assert.equal(await run(`document.querySelector('${write}').textContent`),'笔记');
     await bar.click('[data-color=blue]');
     await point(write);
     await insert('第三轮');

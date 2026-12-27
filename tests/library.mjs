@@ -430,7 +430,7 @@ async function checkLibraryNotes({send,evaluate,search,click,until,download,resi
   }
   await click('#reader .dismiss');
   for (const format of ['json','csv','html','md','txt']) {
-    assert.doesNotMatch(await download(format,false),/私密想法|我的想法/);
+    assert.doesNotMatch(await download(format,false),/私密想法|我的想法|我的笔记/);
     await click('#export');
     assert.equal(await evaluate("$('#includeNotes').checked"),false);
     await click('#includeNotes');

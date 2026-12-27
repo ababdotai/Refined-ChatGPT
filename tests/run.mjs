@@ -59,6 +59,7 @@ for (const size of [16,32,48,128]) {
 const unpacked = process.argv.includes('--mv3');
 const nativeOnly = process.argv.includes('--native');
 const notesOnly = process.argv.includes('--notes');
+const chatgptOnly = process.argv.includes('--chatgpt');
 const extension = fileURLToPath(new URL('../extension',import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'refined-chatgpt-'));
 const browser = spawn(process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -156,8 +157,8 @@ try {
   await send('Network.enable');
   if (unpacked) await checkUnpacked(send,evaluate);
   else {
-    if (!notesOnly && !nativeOnly && !process.argv.includes('--edges')) await checkPlatforms(send,evaluate,dir);
-    await checkEdges(send,evaluate,mkdtempSync(join(dir,'edges-')),{nativeOnly,notesOnly});
+    if (!notesOnly && !nativeOnly && !chatgptOnly && !process.argv.includes('--edges')) await checkPlatforms(send,evaluate,dir);
+    await checkEdges(send,evaluate,mkdtempSync(join(dir,'edges-')),{nativeOnly,notesOnly,chatgptOnly});
     if (notesOnly) await checkLibrary(send,evaluate,dir);
   }
   assert.deepEqual(unexpected, []);

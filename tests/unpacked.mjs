@@ -3,6 +3,7 @@
 import {readFileSync} from 'node:fs';
 import {strict as assert} from 'node:assert';
 import {checkInline} from './native.mjs';
+import {checkMixedMV3} from './mixed-selection.mjs';
 import {outlineControls} from './outline.mjs';
 
 const routes={
@@ -360,6 +361,16 @@ export async function checkUnpacked(send,evaluate) {
     assert.equal(rows.length,1);
     assert.ok(rows[0].uid && rows[0].text==='每天八点同时读数');
     console.log('PASS MV3 合成操作区 · '+site+' 菜单、回答、代码行重挂与原生点击，真实扩展存储保存选文');
+    if (site==='chatgpt') {
+      await checkMixedMV3({send,run:evaluate,settle,point,until,url});
+      await send('Page.navigate',{url:new URL('library.html',worker.url).href});
+      await until('location.protocol==="chrome-extension:" && document.readyState==="complete"');
+      const all=(await evaluate('chrome.storage.local.get('+JSON.stringify(key)+')'))[key];
+      assert.equal(all.length,3);
+      assert.deepEqual(all.find(row=>row.uid===rows[0].uid),rows[0]);
+      assert.equal(all.find(row=>row.mixed && row.note)?.note,'公式笔记');
+      console.log('PASS MV3 合成 ChatGPT · 混排摘记和笔记、重载与列表回跳，真实存储保留原记录');
+    }
   }
 }
 
