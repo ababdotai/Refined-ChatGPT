@@ -12,6 +12,8 @@
   <a href="https://github.com/ababdotai/Refined-ChatGPT/releases/latest">Release notes</a>
 </p>
 
+**Gemini is available in the source tree for testing.** The v0.9.0 download still covers four platforms. In Gemini chats, look for Save excerpt at the start of the selection toolbar and the two copy buttons beside the reply actions. When the page has no suitable toolbar or space is tight, the extension shows separate controls. Signed-in Gemini layouts still need verification.
+
 **v0.9.0 adds experimental support for Claude, Kimi and DeepSeek.** Find prompts, jump to sections, save excerpts and copy replies across all four sites. Click a platform icon in the library to filter by source. The new integrations were tested on offline examples. Signed-in pages may differ. The screenshots, side chats and thinking excerpts below refer to ChatGPT.
 
 <img src="docs/screenshots/answer-outline-en.png" width="100%" alt="The answer outline points to “1.25 or 1.78 seconds?” on the left. The reply shows a chart, three marked passages and copy buttons. Five excerpts are grouped by prompt on the right.">
@@ -129,7 +131,7 @@ The local demo shows what the extension copies. Feishu may format it differently
 
 ## Privacy and local data
 
-The extension runs only on top-level HTTPS pages at `chatgpt.com`, `chat.openai.com`, `www.kimi.com`, `chat.deepseek.com` and `claude.ai`. It matches all paths on those hosts so it can detect navigation into a chat without a page reload. Preferences, outlines and excerpts are stored separately for each platform. Search the local library by platform name. The library opens in its own extension tab. The extension processes content locally, requires no API key, never uploads conversations or reads your clipboard, and leaves normal copy shortcuts alone.
+The v0.9.0 extension runs only on top-level HTTPS pages at `chatgpt.com`, `chat.openai.com`, `www.kimi.com`, `chat.deepseek.com` and `claude.ai`. The source build also includes `gemini.google.com`. It matches all paths on those hosts so it can detect navigation into a chat without a page reload. Preferences, outlines and excerpts are stored separately for each platform. Search the local library by platform name. The library opens in its own extension tab. The extension processes content locally, requires no API key, never uploads conversations or reads your clipboard, and leaves normal copy shortcuts alone.
 
 Starting with v0.8.0, the extension records when you save a new excerpt. It can keep a short chat title when outline caching is enabled, or a parent chat ID for side chats. Exports omit cached prompt previews. HTML and JSON can include available thumbnails. Original files stay in the source chat.
 

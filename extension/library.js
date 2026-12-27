@@ -98,7 +98,7 @@
       totals.set(source.platform,(totals.get(source.platform) || 0)+source.count);
     }
     // 跨标签更新后即使当前平台变空，也不能悄悄扩大筛选与导出范围。
-    for (const key of ['chatgpt','kimi','deepseek','claude']) {
+    for (const key of ['chatgpt','kimi','deepseek','claude','gemini']) {
       if (!totals.has(key) && key !== platform) continue;
       const name = sites.name(key), count = totals.get(key) || 0;
       const row = button(platforms,'',name+' · '+noteCount(count),null,() => {
@@ -349,8 +349,8 @@
     $('emptyIcon').replaceChildren(icon(noMatch ? 'search' : 'all'));
     empty.querySelector('h2').textContent = noMatch ? tr('没有符合条件的摘记','No matching excerpts') : tr('还没有保存摘记','No saved excerpts yet');
     empty.querySelector('p').textContent = noMatch ? tr('换个关键词，或清除筛选条件再试。','Try a different word or clear your filters.') :
-        tr('在 ChatGPT、Kimi、DeepSeek 或 Claude 对话里选中文字，点「摘记」，或点内容块旁的书签。',
-          'Select text in ChatGPT, Kimi, DeepSeek or Claude and choose Save excerpt, or click a bookmark next to a block.');
+        tr('在 ChatGPT、Gemini、Kimi、DeepSeek 或 Claude 对话里选中文字，点「摘记」，或点内容块旁的书签。',
+          'Select text in ChatGPT, Gemini, Kimi, DeepSeek or Claude and choose Save excerpt, or click a bookmark next to a block.');
     $('reset').hidden = !noMatch;
     empty.querySelector('a').hidden = noMatch;
   }

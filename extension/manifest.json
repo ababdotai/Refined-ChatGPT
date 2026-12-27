@@ -11,7 +11,7 @@
   "web_accessible_resources": [
     {
       "resources": ["icons/icon-48.png"],
-      "matches": ["https://chatgpt.com/*", "https://chat.openai.com/*", "https://www.kimi.com/*", "https://chat.deepseek.com/*", "https://claude.ai/*"]
+      "matches": ["https://chatgpt.com/*", "https://chat.openai.com/*", "https://www.kimi.com/*", "https://chat.deepseek.com/*", "https://gemini.google.com/*", "https://claude.ai/*"]
     }
   ],
   "icons": {
@@ -22,14 +22,14 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://chatgpt.com/*", "https://chat.openai.com/*", "https://www.kimi.com/*", "https://chat.deepseek.com/*"],
+      "matches": ["https://chatgpt.com/*", "https://chat.openai.com/*", "https://www.kimi.com/*", "https://chat.deepseek.com/*", "https://gemini.google.com/*"],
       "js": ["platforms.js", "context.js", "i18n.js", "library-entry.js", "raster.js", "convert.js", "mermaid.js", "message-roots.js", "native-actions.js", "answer-outline.js", "content.js", "outline-cache.js", "excerpt-style.js", "block-excerpts.js", "figure-excerpts.js", "excerpts.js", "outline.js"],
       "css": ["excerpts.css"],
       "run_at": "document_idle",
       "all_frames": false
     },
     {
-      "matches": ["https://chatgpt.com/*", "https://chat.openai.com/*", "https://www.kimi.com/*", "https://chat.deepseek.com/*", "https://claude.ai/*"],
+      "matches": ["https://chatgpt.com/*", "https://chat.openai.com/*", "https://www.kimi.com/*", "https://chat.deepseek.com/*", "https://gemini.google.com/*", "https://claude.ai/*"],
       "js": ["search-input.js"],
       "run_at": "document_start",
       "all_frames": false

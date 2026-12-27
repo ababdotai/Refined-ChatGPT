@@ -7,7 +7,7 @@ import {checkRenderedReplies} from './rendered.mjs';
 import {checkNative} from './native.mjs';
 import {checkLoading} from './loading.mjs';
 
-export async function checkEdges(send,run,dir) {
+export async function checkEdges(send,run,dir,nativeOnly=false) {
   const page=prepareLab(dir);
   await send('Page.enable');
   let sequence=0;
@@ -25,7 +25,7 @@ export async function checkEdges(send,run,dir) {
   const bookmark='[data-figure-kind=table]';
   const action='[data-refined-chatgpt-excerpt]';
   const keys=site=>'excerpts:v1:'+(site==='chatgpt'?'':site+':');
-  const sites=['kimi','claude','deepseek','chatgpt'];
+  const sites=['gemini','kimi','claude','deepseek','chatgpt'];
   await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
   async function load(site) {
     const url=page+'?site='+site+'&edge='+(++sequence);
@@ -89,6 +89,11 @@ export async function checkEdges(send,run,dir) {
     assert.equal(await run('saved()[0]?.kind'),'table');
   }
   await checkNative({send,run,settle,test,point,wait});
+  if (nativeOnly) {
+    await send('Page.removeScriptToEvaluateOnNewDocument',{identifier});
+    assert.equal(errors.length,0,errors.join('\n'));
+    return;
+  }
   await checkLoading({send,run,settle,wait,test,point,keys,page,action,copies,mark});
   await checkRenderedReplies({send,run,settle,wait,test,point,keys,page,action,copies,mark});
   await checkTransitions({send,run,settle,wait,test,point,keys,sites,action,bookmark,copies,mark});

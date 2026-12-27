@@ -5,7 +5,7 @@
   const params = new URLSearchParams(location.search);
   const routes = {
     chatgpt:'https://chatgpt.com/c/', kimi:'https://www.kimi.com/chat/',
-    deepseek:'https://chat.deepseek.com/a/chat/s/', claude:'https://claude.ai/chat/'
+    deepseek:'https://chat.deepseek.com/a/chat/s/', gemini:'https://gemini.google.com/app/', claude:'https://claude.ai/chat/'
   };
   const site = Object.hasOwn(routes,params.get('site')) ? params.get('site') : 'chatgpt';
   $('site').value = sessionStorage.lastSite = site;
@@ -13,10 +13,18 @@
   const route = new URL(routes[site]);
   const thread = $('thread');
   const main = document.querySelector('main');
-  const names = {chatgpt:'ChatGPT',kimi:'Kimi',deepseek:'DeepSeek',claude:'Claude'};
+  const names = {chatgpt:'ChatGPT',kimi:'Kimi',deepseek:'DeepSeek',gemini:'Gemini',claude:'Claude'};
   let chat, generation = 0, pending;
   const control = '<button type="button" class="sr-only">CONTROL_NOISE</button>';
   const renderers = {
+    gemini(i,q,body) {
+      return '<user-query><div class="query-text">'+q+'</div></user-query>'+
+        '<model-response><response-container><div class="response-container">'+
+        '<model-thoughts class="sr-only">THINK_NOISE</model-thoughts>'+
+        '<message-content><div class="markdown">'+body+'</div></message-content>'+
+        '<message-actions><div class="buttons-container-v2">'+control+'</div></message-actions>'+
+        '</div></response-container></model-response>';
+    },
     chatgpt(i,q,body) {
       return '<article data-testid="conversation-turn-'+i+'"><div data-message-author-role="user" data-message-id="q'+i+'">'+q+'</div>'+
         '<div data-message-author-role="assistant" data-message-id="a'+i+'">'+body+'</div></article>';
@@ -44,11 +52,13 @@
   if (site === 'kimi') thread.className='chat-content-list';
   if (site === 'deepseek') thread.className='ds-virtual-list-visible-items';
   if (site === 'claude') thread.dataset.autoscrollContainer='';
+  if (site === 'gemini') main.className='chat-history';
   const questions = ['怎样比较两个样地的温度？','为什么要保留每天的记录？','能否把测量方法写成清单？'];
   const titles = ['先统一观测时间','按天记录差异','现场记录清单'];
   function pair(i,html) {
     const box = document.createElement('div');
     box.className='pair';
+    if (site==='gemini') box.classList.add('conversation-container');
     const question = '<div class="question">'+chat.toUpperCase()+' · '+questions[i-1]+control+'</div>';
     box.innerHTML=renderers[site](i,question,'<div class="reply">'+html+'</div>');
     return box;
@@ -196,12 +206,13 @@
     clearTimeout(pending);
     const first=pair(1,'');
     const block=first.querySelector('.reply');
-    const owner=block.closest('[data-message-author-role],.segment-assistant,.ds-message,[data-testid="assistant-message"]');
+    const owner=block.closest('[data-message-author-role],.segment-assistant,.ds-message,model-response,[data-testid="assistant-message"]');
     // 演示各站的不同候选信号。自动测试也单独覆盖通用 data-is-streaming。
     function generating(live) {
       if (common || site==='chatgpt') owner.dataset.isStreaming=String(live);
       else if (site==='kimi') owner.classList.toggle('streaming',live);
       else if (site==='deepseek') owner.classList.toggle('ds-message--streaming',live);
+      else if (site==='gemini') block.closest('.markdown').classList.toggle('streaming',live);
       else owner.closest('[data-rs-index]').dataset.perfRowStreaming=String(live);
     }
     generating(true);
@@ -238,7 +249,7 @@
   // 仅用于离线验收。角色外层来自脱敏结构，工具栏和选区菜单是待真站确认的假设。
   function nativeDemo() {
     const turn=thread.firstElementChild, reply=turn.querySelector('.reply');
-    const root=reply.closest('[data-testid="assistant-message"],.segment-assistant,.ds-assistant-message-main-content,[data-message-author-role=assistant]');
+    const root=reply.closest('[data-testid="assistant-message"],.segment-assistant,.ds-assistant-message-main-content,model-response,[data-message-author-role=assistant]');
     const glyphs=[
       'M8 8h10v11H8z M5 15H3V4h10v2',
       'M3 9h4l4-6c2 0 2 2 1 5h5q3 0 2 4l-2 6H7V9M3 9v9h4',
@@ -251,20 +262,26 @@
     ];
     const icon=i=>'<svg aria-hidden="true" width="19" height="19" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="'+(i===3?3:1.5)+'" stroke-linecap="round" stroke-linejoin="round"><path d="'+glyphs[i]+'"/></svg>';
     const actions=['Copy','Good response','Retry','More','Read aloud','Share','Bad response'];
-    const order=site==='kimi'?[4,0,2,5,1,6]:site==='deepseek'?[0,2,1,6,4,5]:[0,1,2,3];
+    const order=site==='kimi'?[4,0,2,5,1,6]:site==='deepseek'?[0,2,1,6,4,5]:site==='gemini'?[1,6,2,5,0,3]:[0,1,2,3];
     const icons=order.map((i,index)=>site==='deepseek'
       ? '<div role="button" tabindex="0" data-original="'+index+'"><div class="ds-icon-button">'+icon(i)+'</div></div>'
       : '<button type="button" data-original="'+index+'" aria-label="'+actions[i]+'" class="'+
         (site==='kimi'?'icon-button':'')+'">'+icon(i)+'</button>').join('');
     const row=document.createElement('div');
-    row.className='demo-row '+({chatgpt:'',claude:'',kimi:'segment-assistant-actions-content',deepseek:'ds-flex'})[site];
+    row.className='demo-row '+({chatgpt:'',claude:'',kimi:'segment-assistant-actions-content',deepseek:'ds-flex',gemini:'buttons-container-v2'})[site];
     if (site==='chatgpt') row.dataset.markdownCopy='';
     if (site==='claude') {
       root.querySelector('[data-testid="message-actions"]')?.remove();
       row.dataset.testid='message-actions';
     }
     row.innerHTML=icons;
-    if (site==='deepseek') {
+    if (site==='gemini') {
+      for (const button of [...row.children]) {
+        const wrapper=document.createElement('gem-icon-button');
+        button.replaceWith(wrapper);wrapper.append(button);
+      }
+      root.querySelector('message-actions').replaceChildren(row);
+    } else if (site==='deepseek') {
       const notice=document.createElement('p');
       notice.className='demo-notice';
       notice.textContent='This response is AI-generated, for reference only.';
@@ -279,12 +296,15 @@
       chatgpt:['<div data-code-block><div data-code-block-controls data-chrome>','</div>'],
       claude:['<div data-not-prose><div role="group" aria-label="js code"><div data-chrome>','</div></div>'],
       kimi:['<div class="segment-code"><header class="segment-code-header">','</div>'],
+      gemini:['<code-block><div class="code-block-decoration">','</code-block>'],
       deepseek:['<div class="md-code-block"><div class="md-code-block-banner">','</div>']
     }[site];
     const pre=reply.querySelector('pre');
     pre.outerHTML=example[0]+'<span>js</span><span class="demo-code-actions"><button type="button" data-original="code" aria-label="Copy code" class="'+
       (site==='kimi'?'icon-button':'')+'">'+icon(0)+'</button></span>'+(site==='kimi'?'</header>':'</div>')+pre.outerHTML+example[1];
     const table=reply.querySelector('table');
+    if (site==='gemini') table.outerHTML='<div class="table-block-component"><div class="table-actions table-buttons">'+
+      '<button data-original="table" aria-label="Copy table">'+icon(0)+'</button></div>'+table.outerHTML+'</div>';
     if (site==='kimi') {
       table.outerHTML='<div class="table markdown-table"><div class="table-header"><table class="header-table" role="presentation">'+
         table.tHead.outerHTML+'</table></div><div class="table-container"><table class="body-table" role="presentation">'+
@@ -308,10 +328,11 @@
       const r=getSelection().getRangeAt(0).getBoundingClientRect();
       const menu=document.createElement('div');
       menu.className='demo-pop';
-      const actions={claude:['Reply','Read aloud'],kimi:['引用','复制'],deepseek:['Quote','Copy'],chatgpt:['询问 ChatGPT','复制']}[site];
+      const actions={gemini:['Ask Gemini','Copy'],claude:['Reply','Read aloud'],kimi:['引用','复制'],deepseek:['Quote','Copy'],chatgpt:['询问 ChatGPT','复制']}[site];
       menu.innerHTML='<div class="demo-options">'+actions.map((name,i)=>'<span><button type="button" class="demo-option" data-original="s'+i+'">'+name+
         (site==='claude'?icon(i?4:7):'')+'</button></span>').join(site==='claude'?'<i role="separator"></i>':'')+'</div>';
       if(site==='chatgpt') menu.firstChild.dataset.selectionPopup='';
+      else if(site==='gemini') menu.classList.add('cdk-overlay-pane');
       else if(site!=='claude') menu.classList.add(site==='kimi'?'selection-toolbar':'ds-selection-toolbar');
       document.body.append(menu);
       menu.style.left=Math.max(6,Math.min(innerWidth-306,r.left-6))+'px';

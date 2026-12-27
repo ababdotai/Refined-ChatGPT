@@ -9,13 +9,14 @@ const routes={
   chatgpt:'https://chatgpt.com/c/demo-a',
   kimi:'https://www.kimi.com/chat/demo-a',
   deepseek:'https://chat.deepseek.com/a/chat/s/demo-a',
+  gemini:'https://gemini.google.com/app/demo-a',
   claude:'https://claude.ai/chat/demo-a',
   outside:'https://claude.ai.example.invalid/chat/demo-a'
 };
 const documents=new Map(Object.entries(routes).map(([key,url])=>[url+'?site='+key,key]));
-const entries=new Map(['kimi','deepseek','claude'].map(key=>[new URL('/settings',routes[key]).href,key]));
+const entries=new Map(['kimi','deepseek','gemini','claude'].map(key=>[new URL('/settings',routes[key]).href,key]));
 const nativePages=new Map([...entries,[routes.chatgpt.replace('demo-a','native'),'chatgpt']]);
-const singles=new Map(['kimi','deepseek','claude'].map(key=>[routes[key].replace('demo-a','single')+'?site='+key+'&variant=single',key]));
+const singles=new Map(['kimi','deepseek','gemini','claude'].map(key=>[routes[key].replace('demo-a','single')+'?site='+key+'&variant=single',key]));
 // 延迟挂载的来源标签没有测试参数。只为这一条额外的纯净来源 URL 提供本地应答。
 const delayedSource=routes.claude.replace('demo-a','single');
 const slowScript='https://claude.ai/chat/offline-delay.js';
@@ -131,10 +132,11 @@ export async function checkUnpacked(send,evaluate) {
     assert.deepEqual(await (await outlineControls(send,settle)).read('rows.map(r=>r.title)'),['MV3_NEXT_0','MV3_NEXT_1','MV3_NEXT_2']);
     await evaluate('document.querySelector(".question").firstChild.data="MV3_PRIVATE_PENDING"');
     await settle();
-    await evaluate('document.querySelector("main").dataset.privateChat="true"');
+    await evaluate(site==='gemini' ? 'lab.main.classList.add("temporary-chat")' :
+      'document.querySelector("main").dataset.privateChat="true"');
     await wait(370);
     // 复用两对根节点和第一条短句，第二条提问先替换，URL 后改，回答最后到。
-    await evaluate(`delete lab.main.dataset.privateChat;
+    await evaluate(`delete lab.main.dataset.privateChat;lab.main.classList.remove('temporary-chat');
       history.pushState(null,"",location.pathname.replace("mv3-after","overlap-a"));
       lab.render();lab.thread.lastElementChild.remove();
       const prompts=lab.thread.querySelectorAll('.question');
@@ -191,9 +193,9 @@ export async function checkUnpacked(send,evaluate) {
   const worker=targetInfos.find(t=>t.url.startsWith('chrome-extension://') && t.url.endsWith('/library-worker.js'));
   assert.ok(worker,'需要支持 --load-extension 的 Chrome for Testing');
   await send('Page.navigate',{url:new URL('library.html',worker.url).href});
-  await until('document.querySelectorAll(".card").length===4');
+  await until('document.querySelectorAll(".card").length===5');
   const keys=await evaluate('chrome.storage.local.getKeys()');
-  for (const key of ['','kimi:','deepseek:','claude:']) {
+  for (const key of ['','kimi:','deepseek:','gemini:','claude:']) {
     assert.ok(keys.includes('excerpts:v1:'+key+'demo-a'));
     const prefix='outline:v1:'+key;
     const stored=await evaluate('chrome.storage.local.get('+JSON.stringify([prefix+'demo-a',prefix+'mv3-after'])+')');
@@ -211,7 +213,7 @@ export async function checkUnpacked(send,evaluate) {
     assert.ok(!keys.includes('excerpts:v1:'+key+'overlap-b'));
     console.log('PASS MV3 临时配置 · '+(key.slice(0,-1)||'chatgpt')+' 同问、先换提问再换 URL 和回答，原文操作及 A/B 缓存隔离');
   }
-  assert.deepEqual(await evaluate('RefinedLibraryData.read().then(m=>m.notes.map(n=>n.url).sort())'),Object.values(routes).slice(0,4).sort());
+  assert.deepEqual(await evaluate('RefinedLibraryData.read().then(m=>m.notes.map(n=>n.url).sort())'),Object.values(routes).slice(0,5).sort());
   await checkLibraryIcons(evaluate,until);
   await checkSourceTabs(send,evaluate,until,wait);
   // 模拟旧版无日期、无笔型的记录。只在本次创建的全新浏览器配置中写入。
@@ -223,10 +225,10 @@ export async function checkUnpacked(send,evaluate) {
   const active=await outlineControls(send,settle);
   assert.equal(await active.read('$(".excerpts span").textContent'),'1');
   await send('Page.navigate',{url:new URL('library.html',worker.url).href});
-  await until('document.querySelectorAll(".card").length===4');
+  await until('document.querySelectorAll(".card").length===5');
   assert.deepEqual(await evaluate('chrome.storage.local.get(["excerpts:v1:demo-a","feishuMode"])'),{[oldKey]:[legacy],feishuMode:'visual'});
   console.log('PASS MV3 临时配置 · 旧摘记和偏好原键回读，保留扩展字段');
-  console.log('PASS MV3 临时配置 · 真实 storage.local、四站摘记库和来源链接。未联网，未验证真站。');
+  console.log('PASS MV3 临时配置 · 真实 storage.local、五站摘记库和来源链接。未联网，未验证真站。');
   for (const [url,site] of singles) {
     const mounted='location.href==='+JSON.stringify(url)+' && document.readyState==="complete" && '+count+
       '===1 && !!document.querySelector("[data-refined-chatgpt-outline]")';
@@ -293,7 +295,7 @@ export async function checkUnpacked(send,evaluate) {
       console.log('PASS MV3 合成回链 · Claude 新标签先挂提问，延后 2470 ms 挂回答，定位、高亮、复制入口及原记录');
     }
   }
-  // 上面的存储和回链检查完成后，再用四个独立键测试宿主操作，不污染任何旧记录。
+  // 上面的存储和回链检查完成后，再用五个独立键测试宿主操作，不污染任何旧记录。
   for (const [url,site] of nativePages) {
     await send('Page.navigate',{url});
     await until('location.href==='+JSON.stringify(url)+' && document.readyState==="complete" && !!globalThis.lab?.thread');
@@ -320,7 +322,7 @@ async function checkLibraryIcons(evaluate,until) {
   const saved=await evaluate('chrome.storage.local.get(null)');
   const click=selector=>evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
   await click('[data-mode=list]');
-  for (const [site,name] of Object.entries({chatgpt:'ChatGPT',kimi:'Kimi',deepseek:'DeepSeek',claude:'Claude'})) {
+  for (const [site,name] of Object.entries({chatgpt:'ChatGPT',kimi:'Kimi',deepseek:'DeepSeek',gemini:'Gemini',claude:'Claude'})) {
     const key='excerpts:v1:'+(site==='chatgpt'?'':site+':')+'demo-a';
     await click('[data-platform='+site+']');
     assert.deepEqual(await evaluate('[...document.querySelectorAll("#feed.compact .card")].map(c=>c.dataset.note)'),
@@ -337,14 +339,14 @@ async function checkLibraryIcons(evaluate,until) {
   }
   await click('[data-platform=claude]');
   await click('[data-mode=grid]');
-  assert.equal(await evaluate('document.querySelectorAll(".card").length'),4);
+  assert.equal(await evaluate('document.querySelectorAll(".card").length'),5);
   assert.deepEqual(await evaluate('chrome.storage.local.get(null)'),saved);
 }
 
 async function checkSourceTabs(send,evaluate,until,wait) {
   // 第二个 UID 对应第三轮的同一句话。只有新标签收到精确的定位请求，才会从页首滚到第三轮。
   await send('Target.setAutoAttach',{autoAttach:true,waitForDebuggerOnStart:true,flatten:true,filter:[{type:'page'}]},null);
-  for (const [site,url] of Object.entries(routes).slice(0,4)) {
+  for (const [site,url] of Object.entries(routes).slice(0,5)) {
     const key='excerpts:v1:'+(site==='chatgpt'?'':site+':')+'demo-a';
     const uid=site+'-third';
     const card='[data-note="'+key+':'+uid+'"] .open';
@@ -391,7 +393,7 @@ async function checkSourceTabs(send,evaluate,until,wait) {
     await send('Target.closeTarget',{targetId},null);
     await evaluate(`(async()=>{const key=${JSON.stringify(key)}, rows=(await chrome.storage.local.get(key))[key];
       await chrome.storage.local.set({[key]:rows.slice(0,1)});})()`);
-    await until('document.querySelectorAll(".card").length===4');
+    await until('document.querySelectorAll(".card").length===5');
     console.log('PASS MV3 合成回链 · '+site+' 真实 tabs.create、同文第二个 UID、第三轮视口落点和纯净 URL');
   }
   await send('Target.setAutoAttach',{autoAttach:false,waitForDebuggerOnStart:false,flatten:true},null);

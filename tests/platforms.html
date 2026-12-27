@@ -46,7 +46,9 @@
     .demo-native .demo-options [data-original]{padding:0 10px}
     .demo-options{gap:0}
     .demo-pop{position:fixed;z-index:20;padding:4px;border-radius:12px;background:#fff;border:1px solid #ddd;box-shadow:0 3px 12px #0002}
-    .demo-native :is([data-chrome],.md-code-block-banner,.segment-code-header){display:flex;align-items:center;justify-content:space-between;border-radius:10px 10px 0 0;padding:4px 12px;background:#e9ebee;font:13px monospace}
+    user-query,model-response,response-container,message-content,message-actions,code-block{display:block}
+    gem-icon-button{display:inline-flex}
+    .demo-native :is([data-chrome],.md-code-block-banner,.segment-code-header,.code-block-decoration){display:flex;align-items:center;justify-content:space-between;border-radius:10px 10px 0 0;padding:4px 12px;background:#e9ebee;font:13px monospace}
     .demo-native .reply pre{margin-top:0;border-radius:0 0 10px 10px}
     .demo-native .table-buttons{float:right}
     .demo-native .markdown-table table{margin:0;table-layout:fixed}
@@ -62,10 +64,31 @@
       .demo-native{color-scheme:dark}
       .demo-native :is(body,#bar,footer,.demo-pop,#bar select,#bar button,footer button){background:#242424;border-color:#555;color:#eee}
       .demo-native :is(.demo-row,.demo-code-actions){color:#ccc}
-      .demo-native :is(.question,.reply pre,[data-chrome],.md-code-block-banner,.segment-code-header){background:#363636}
+      .demo-native :is(.question,.reply pre,[data-chrome],.md-code-block-banner,.segment-code-header,.code-block-decoration){background:#363636}
       .demo-native .katex{color:#a4cebd}
       .demo-native :is(th,td){border-color:#555}
     }
+    /* Gemini 独立站点主题。刻意不改变浏览器的 prefers-color-scheme 或 color-scheme。 */
+    /* 模拟字体只在应用内生效，浮层挂载的 body 单独使用衬线字体。 */
+    body.wide-gemini{font-family:serif}
+    .wide-gemini :is(main,#bar,footer,side-navigation-content){font-family:system-ui,sans-serif}
+    .wide-gemini main{padding-inline:0;margin-left:56px}
+    .wide-gemini #thread{max-width:none}
+    .wide-gemini :is(user-query,.reply,message-actions){max-width:708px;margin-inline:auto}
+    .wide-gemini .reply h2{margin-bottom:24px}
+    .wide-gemini .reply p{line-height:1.85}
+    .wide-gemini .ask-tools{display:flex;align-items:center;position:fixed;left:50%;transform:translateX(-50%);
+      padding:4px 8px;border-radius:18px;background:#eee;color:#202124;z-index:20}
+    .wide-gemini .ask-tools [data-original]{height:38px;padding:0 10px;gap:6px}
+    .wide-gemini mat-icon{font-size:0}
+    .wide-gemini mat-icon::before{content:"↪";font-size:19px}
+    .wide-gemini.dark-theme,.wide-gemini.dark-theme :is(#bar,footer,#bar select,#bar button,footer button){
+      background:#101010;color:#ddd;border-color:#393939}
+    .wide-gemini.dark-theme :is(.question,.reply pre,.ask-tools,.code-block-decoration){background:#202020;color:#eee}
+    .wide-gemini.dark-theme :is(.demo-row,.demo-code-actions,.katex){color:#ccc}
+    .wide-gemini.dark-theme :is(td,th){border-color:#494949}
+    .wide-gemini side-navigation-content{position:fixed;left:0;width:56px;top:66px;bottom:66px;
+      padding:16px 0;text-align:center;line-height:3;font-size:20px;border-right:1px solid #8883}
   </style>
   <script src="lab-api.js"></script>
 </head>
@@ -75,7 +98,7 @@
     <div class="controls">
       <select id="site" aria-label="平台">
         <option value="chatgpt">ChatGPT</option><option value="kimi">Kimi</option>
-        <option value="deepseek">DeepSeek</option><option value="claude">Claude</option>
+        <option value="deepseek">DeepSeek</option><option value="claude">Claude</option><option value="gemini">Gemini</option>
       </select>
       <button id="a">会话 A</button><button id="b">会话 B</button><button id="temp">临时</button>
       <button id="stream">流式生成</button><button id="redraw">重绘</button>

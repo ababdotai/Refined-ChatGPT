@@ -166,13 +166,14 @@
   element('style', root).textContent = `
     :host{all:initial;position:fixed;--edge:18px;right:calc(var(--offset) + var(--edge));top:${dockLine * 100}%;transform:translateY(-50%);z-index:50;
       user-select:none;direction:ltr;color-scheme:light dark;
-      font-family:inherit;font-size:.8125rem;line-height:1.5;
+      font-family:${sites.adapter?.uiFont || 'inherit'};font-size:.8125rem;line-height:1.5;
       --bg:light-dark(#fff,#242424);--ink:light-dark(#1a1b1e,#f4f4f4);--muted:light-dark(#66686c,#b6b6b8);
       --line:light-dark(#e7e7e8,#424242);--hover:light-dark(#f6f6f7,#303030);
       --active:light-dark(#ededee,#3c3c3c);--pressed:light-dark(#e5e5e6,#464646);
       --ring:light-dark(#606166,#bebec0);--target:32px}
     :host-context(html.dark){color-scheme:dark}
     :host-context(html.light){color-scheme:light}
+    :host-context(html[data-refined-chatgpt-theme]){color-scheme:var(--refined-chatgpt-scheme)}
     *{box-sizing:border-box}
     [hidden]{display:none!important}
     .dock,.panel{display:flex;flex-direction:column;color:var(--ink)}
@@ -367,6 +368,8 @@
       .panel{max-height:90dvh}
     }
     :host([data-compact]){--edge:3px}
+    :host([data-gemini][data-compact]){--edge:8px}
+    :host([data-gemini]) .dock{translate:0 var(--dock-shift,0px)}
     :host([data-compact]) .progress{display:none}
     :host([data-compact]) .dock button{min-width:0;width:24px;padding:0}
     @media(pointer:fine){:host([data-compact]) .dock button:not(.open){min-height:24px}}
@@ -612,6 +615,40 @@
   // 缩窄时仅限制本次显示宽度，不改动用户保存的宽度或固定状态。
   let pane;
   const paneResize = new ResizeObserver(() => placeDock());
+  const edges = messages.geminiEdges;
+  const panels = new Set();
+  if (edges) host.setAttribute('data-gemini','');
+  // 窄栏内原生表格、代码区或按钮可能恰在入口下方。仅在停滚或布局变化后移开，
+  // 操作中不挪动按钮，展开的面板仍以对话区为准。
+  function clearDock() {
+    if (!edges || !pane || !panel.hidden || host.matches(':hover,:focus-within')) return;
+    let shift=0;
+    if (pane.compact && pane.width>=180) {
+      const x=pane.right-22, half=dock.offsetHeight/2;
+      for (const delta of [0,60,-60,120,-120,180,-180]) {
+        const y=pane.y+delta;
+        if (y-half<pane.top || y+half>pane.bottom) continue;
+        if ([y-half,y,y+half].every(py=>!document.elementsFromPoint(x,py).some(el=>
+            el!==host && el.closest('table,code-block,button,a,[role="button"],message-actions,[data-refined-chatgpt-copy]')))) {
+          shift=delta;
+          break;
+        }
+      }
+    }
+    host.style.setProperty('--dock-shift',shift+'px');
+  }
+  function updateEdges() {
+    if (!edges) return;
+    const active=new Set(document.querySelectorAll(edges));
+    for (const node of panels) if (!active.has(node)) {
+      paneResize.unobserve(node);
+      panels.delete(node);
+    }
+    for (const node of active) if (!panels.has(node)) {
+      paneResize.observe(node);
+      panels.add(node);
+    }
+  }
   const hasRail=!sideRoot && sites.key==='deepseek';
   let rail, preview, railFrame;
   // 右侧刻度即使只画了几像素，也有更宽的点击、拖动区。只在栏边取样，
@@ -674,6 +711,7 @@
     let bounds = scroller && viewport(scroller,node);
     if (bounds?.region !== pane?.region) {
       paneResize.disconnect();
+      panels.clear();
       rail=preview=null;
       if (bounds) paneResize.observe(bounds.region);
     }
@@ -682,8 +720,13 @@
       host.style.display = 'none';
       return;
     }
-    const viewRight=sites.key==='kimi' ? document.documentElement.clientWidth : innerWidth;
-    const compact=sideRoot ? bounds.width < 540 : viewRight-bounds.right > 20 && bounds.width < 900;
+    if (edges) {
+      updateEdges();
+      if (!pane || pane.left!==bounds.left || pane.right!==bounds.right) answers?.update();
+    }
+    const viewRight=sites.key==='kimi' || edges ? document.documentElement.clientWidth : innerWidth;
+    const compact=sideRoot ? bounds.width < 540 :
+      (edges && bounds.width < 540) || (viewRight-bounds.right > 20 && bounds.width < 900);
     if (hasRail) bounds=reserveRail(bounds);
     // 固定定位的右边界不含页面滚动条。不要在收窄面板时重复扣除这段宽度。
     const offset = (hasRail ? document.documentElement.clientWidth : viewRight) - bounds.right;
@@ -711,6 +754,7 @@
     }
     host.toggleAttribute('data-compact',compact);
     host.style.display = bounds.width < 180 || (sideRoot && height < 180) ? 'none' : '';
+    if (edges) clearDock();
     syncGrip();
   }
   function widthLimit() {
@@ -725,6 +769,11 @@
   }
   const gripResize = new ResizeObserver(syncGrip);
   gripResize.observe(panel);
+  const dockResize = edges && new ResizeObserver(clearDock);
+  if (edges) {
+    dockResize.observe(dock);
+    document.addEventListener('scrollend',clearDock,{capture:true,passive:true,signal});
+  }
   function clampWidth(width, max) {
     return Math.max(minWidth, Math.min(max, Math.round(width)));
   }
@@ -2002,6 +2051,9 @@
   }
   // 流式输出的字符变化只在提问节点内监听。回答正文的逐字更新不重建目录。
   const watcher = new MutationObserver(records => {
+    if (edges && records.some(r=>r.type==='attributes' ? r.target.matches(edges+',chat-window') :
+        r.type==='childList' && [...r.addedNodes,...r.removedNodes].some(node=>
+          node.nodeType===1 && (node.matches(edges) || node.querySelector(edges))))) scheduleRail();
     if (hasRail && (rail && !rail.isConnected || records.some(r=>
       r.type!=='characterData' && r.target!==host && (rail?.contains(r.target) ||
         (!rail && r.type==='childList' && r.addedNodes.length && !r.target.closest?.(messages.assistant+','+prompt)))))) scheduleRail();
@@ -2040,6 +2092,9 @@
     else schedule();
   },{signal});
   window.addEventListener('resize', schedule,{signal});
+  if (edges) document.addEventListener('transitionend',e=>{
+    if (e.target.closest?.(edges+',chat-window')) scheduleRail();
+  },{capture:true,signal});
   window.addEventListener('languagechange', () => {
     localize();
     if (viewingExcerpts && !panel.hidden) filter();
@@ -2052,6 +2107,8 @@
     if (tab) rememberMounted();
     lifetime.abort();
     watcher.disconnect();
+    paneResize.disconnect();
+    if (edges) dockResize.disconnect();
     cancelAnimationFrame(railFrame);
     gripResize.disconnect();
     cancelAnimationFrame(frame);

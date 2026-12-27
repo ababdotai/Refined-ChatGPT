@@ -46,6 +46,7 @@
 
   function isAnswer(node,scoped = false) {
     if (sites.adapter) return node.matches(answer) && !node.parentElement?.closest(answer) &&
+      (!sites.adapter.body || !!node.querySelector(sites.adapter.body)) &&
       !node.closest(messages.prompt) && (scoped || messages.inThread(node)) && !messages.isStreaming(node) &&
       (sites.key === 'claude' ? messages.visibleBox(node) :
         node.getClientRects().length > 0 || getComputedStyle(node).display === 'contents');
@@ -145,7 +146,7 @@
     const sheet = document.createElement('style');
     sheet.textContent = `
       :host{display:inline-flex;align-items:center;flex:none;user-select:none;color:inherit;
-        font:500 13px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+        font:500 13px/1.4 ${sites.adapter?.uiFont || '-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif'};
         --line:color-mix(in srgb,currentColor 10%,transparent);
         --hover:color-mix(in srgb,currentColor 5%,transparent)}
       button{font:inherit;cursor:pointer;display:inline-flex;align-items:center;color:inherit;
@@ -181,6 +182,11 @@
       small{font-weight:400;font-size:12px;opacity:.7}
       .status{bottom:28px;left:50%;transform:translateX(-50%);padding:10px 16px;pointer-events:none;width:max-content}
       @media(prefers-color-scheme:dark){[popover]{background:#262626;color:#f5f5f5;border-color:#fff2}}
+      :host-context(html[data-refined-chatgpt-theme]) [popover]{
+        color-scheme:var(--refined-chatgpt-scheme);background:light-dark(#fff,#262626);
+        color:light-dark(#202124,#f5f5f5);border-color:light-dark(var(--line),#fff2)}
+      :host-context(html[data-refined-chatgpt-theme]) .choice label{color:light-dark(#1c64d8,#8fbaff)}
+      :host-context(html[data-refined-chatgpt-theme]) .choice input{color-scheme:inherit}
       @media(max-width:720px){.main{padding-inline:5px;font-size:12px}.extra{display:none}}
       @media(max-width:480px){.short{display:none}}
       @media(min-width:481px){.tiny{display:none}}
@@ -379,8 +385,9 @@
         const box=row.getBoundingClientRect(), parent=row.parentElement.getBoundingClientRect();
         const css=getComputedStyle(row);
         const gap=parseFloat(css.columnGap)||0;
-        // DeepSeek 末尾的空 flex 项会让出空间。只让它自然收缩，不改宿主样式。
-        const spacer=el=>sites.key==='deepseek' && el && !el.childElementCount &&
+        // DeepSeek 和 Gemini 末尾的空 flex 项会让出空间。只让它自然收缩，不改宿主样式。
+        const trailing=sites.key==='deepseek' || sites.key==='gemini';
+        const spacer=el=>trailing && el && !el.childElementCount &&
           !el.textContent.trim() && !el.matches('button,a,[role],[tabindex]') &&
           parseFloat(getComputedStyle(el).flexGrow)>0;
         const following=row.nextElementSibling;
@@ -401,7 +408,7 @@
             if (host.parentElement!==row || !nativeWidths.has(el)) nativeWidths.set(el,el.offsetWidth);
           }
           host.toggleAttribute('data-inline',true);
-          if (host.parentElement!==row || (sites.key==='deepseek' && host.nextElementSibling!==fill)) row.insertBefore(host,fill);
+          if (host.parentElement!==row || (trailing && host.nextElementSibling!==fill)) row.insertBefore(host,fill);
           // 宿主可能有固定宽度、换行或 flex 收缩。核对放入后的实际布局。
           const fits=()=>{
             const r=host.getBoundingClientRect(), b=row.getBoundingClientRect();
@@ -424,7 +431,7 @@
         host.removeAttribute('data-inline');
         host.removeAttribute('data-tight');
         fit(reply.clientWidth);
-        const anchor=row && sites.key==='deepseek' ? row : reply;
+        const anchor=row && (sites.key==='deepseek' || !reply.contains(row)) ? row : reply;
         if (anchor.nextElementSibling!==host) anchor.after(host);
       }
       if (menu.matches(':popover-open')) positionMenu();
@@ -516,7 +523,7 @@
   // 仅在消息边界或操作行有结构变化时合并检查，忽略流式文字和扩展自己的插入。
   let frame = 0;
   const marker = [answer,legacy,response,body,'[data-markdown-copy]',nativeAction,answerOutline?.selector,
-    sites.key === 'claude' && messages.live,native?.marker].filter(Boolean).join(',');
+    sites.adapter?.body,sites.key === 'claude' && messages.live,native?.marker].filter(Boolean).join(',');
   function relevant(record) {
     if (record.type === 'characterData') return messages.waiting(record.target);
     if (record.type === 'childList' && messages.waiting(record.target)) return true;

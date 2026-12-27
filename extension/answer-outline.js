@@ -71,17 +71,20 @@
 
   function createOutline({element,button,icon,scrollParent,inset,jumpHeading}, side = false) {
     const kimi = !side && globalThis.RefinedChatGPTPlatforms?.key === 'kimi';
+    const gemini = !side && globalThis.RefinedChatGPTPlatforms?.key === 'gemini';
     const host = document.createElement('div');
     host.setAttribute(side ? 'data-refined-chatgpt-side-answer-outline' : 'data-refined-chatgpt-answer-outline','');
     const root = host.attachShadow({mode:'closed'});
     element('style',root).textContent = `
       :host{all:initial;position:fixed;z-index:40;direction:ltr;user-select:none;
-        font:inherit;font-size:.8125rem;line-height:1.45;color-scheme:light dark;
+        font:inherit;font-family:${globalThis.RefinedChatGPTPlatforms?.adapter?.uiFont || 'inherit'};
+        font-size:.8125rem;line-height:1.45;color-scheme:light dark;
         --text:light-dark(#606671,#b4b7bf);--strong:light-dark(#363b44,#dde0e6);
         --blue:light-dark(#175edd,#8ab5ff);--line:light-dark(#181d2818,#ffffff21);
         --surface:light-dark(#fff,#262627);--hover:light-dark(#1018290a,#ffffff0e)}
       :host-context(html.light){color-scheme:light}
       :host-context(html.dark){color-scheme:dark}
+      :host-context(html[data-refined-chatgpt-theme]){color-scheme:var(--refined-chatgpt-scheme)}
       *{box-sizing:border-box}
       [hidden]{display:none!important}
       nav{display:flex;flex-direction:column;max-height:var(--height);width:var(--width);color:var(--text)}
@@ -334,21 +337,22 @@
       return true;
     }
 
-    // Kimi 的头像会伸到 Markdown 左侧。原生刻度在同侧，悬停列表可超出刻度外壳。
-    const avatarSelector = '.segment-avatar,.avatar-rive,.avatar-rive-canvas';
+    // 头像可能在正文之后才挂载或展开。Kimi 的左侧刻度和悬停列表也占用这段空间。
+    const avatarSelector = gemini ? globalThis.RefinedChatGPTPlatforms.adapter.avatar :
+      '.segment-avatar,.avatar-rive,.avatar-rive-canvas';
     const obstacles = new Set();
-    const obstacleResize = kimi && new ResizeObserver(schedule);
-    function kimiSpace(bounds, edge) {
+    const obstacleResize = (kimi || gemini) && new ResizeObserver(schedule);
+    function leftSpace(bounds, edge) {
       const seen = new Set();
       let avatar, rail;
       for (const el of reply.querySelectorAll(avatarSelector)) {
+        seen.add(el);
         const r = el.getBoundingClientRect();
         if (!r.width || r.width>112 || !r.height || r.left<bounds.left-64 || r.left>edge+16) continue;
-        seen.add(el);
         if (!avatar || r.left<avatar.left) avatar=r;
       }
       const mid = (bounds.top+bounds.bottom)/2;
-      for (const dx of [24,42,12,64]) {
+      if (kimi) for (const dx of [24,42,12,64]) {
         for (const hit of document.elementsFromPoint(bounds.left+dx,mid)) {
           if (hit===host || hit.closest(selector+','+prompt+',[data-refined-chatgpt-outline]')) continue;
           for (let el=hit;el && el!==document.body && el!==bounds.region;el=el.parentElement) {
@@ -393,16 +397,25 @@
       let left = bounds.left;
       const text = reply.querySelector('[data-markdown-text-style],.markdown,.standard-markdown') || reply;
       let edge = Math.max(text.getBoundingClientRect().left,reply.getBoundingClientRect().left);
-      const space = kimi && kimiSpace(bounds,edge);
-      if (kimi) {
+      // Gemini 宽布局中 model-response 和 Markdown 外壳都可能占满主栏，
+      // 已识别的正文标题才在实际阅读列上。用它度量留白，避开隐藏的思考区。
+      if (gemini && rows.length) {
+        const heading=rows[0].node;
+        const box=heading.getBoundingClientRect();
+        const start=box.left+parseFloat(getComputedStyle(heading).paddingLeft);
+        if (box.width && start<bounds.right-120) edge=Math.max(edge,start);
+      }
+      const space = (kimi || gemini) && leftSpace(bounds,edge);
+      if (space) {
         // 头像迟到或用背景绘制时也给它留出一列。极窄栏改为上下错开。
-        const limit = space.avatar?.left ?? edge-56;
-        if (limit-left>=44) edge=Math.min(edge,limit);
+        const limit = space.avatar?.left ?? (kimi ? edge-56 : edge);
+        if (limit-left>=(gemini ? 196 : 44)) edge=Math.min(edge,limit);
         const rail=space.rail;
         if (rail && !freeSlot(top,bottom,top,[rail])) left=rail.right+10;
       }
-      const gap = Math.max(kimi || folded !== null || live ? 16 : 0,Math.floor(edge-left));
-      const size = Math.min(40,gap-2);
+      const gap = Math.max(kimi || gemini || folded !== null || live ? 16 : 0,Math.floor(edge-left));
+      const atTop = gemini && gap < 36;
+      const size = atTop ? 32 : Math.min(40,gap-2);
       const anchor = group?.getBoundingClientRect();
       const middle = anchor?.height && anchor.top + (group.matches('button') ?
         anchor.height / 2 : fallbackInset + fallbackSize / 2);
@@ -411,9 +424,10 @@
       if (gap < 16 || bounds.right-left < 180) return false;
       const compact = gap < 196;
       const width = compact ? Math.min(302,bounds.right-left-24) : Math.min(320,gap-32);
-      const x = compact ? left + Math.min(12,(gap-size)/2) : edge-width-20;
+      const x = atTop ? left+6 : compact ? left + Math.min(12,(gap-size)/2) : edge-width-20;
+      if (atTop) y=Math.max(76,top+10);
       let end=bottom-24;
-      if (kimi) {
+      if (space && (kimi || space.avatar)) {
         const blocks=[space.rail,space.avatar].filter(r=>r && x<r.right+8 && x+width+8>r.left);
         const slot=freeSlot(top,bottom,y,blocks);
         if (!slot) return false;
@@ -436,13 +450,15 @@
       return true;
     }
 
+    const watched = gemini ? headings+','+avatarSelector : headings;
     const changes = new MutationObserver(records => {
       if (records.some(record => {
         const node = record.target;
-        if (node.parentElement?.closest(headings) || node.matches?.(headings)) return true;
-        if (record.type === 'attributes') return node === reply || node.matches('.markdown,[data-markdown-text-style]') || node.querySelector(headings);
+        if (node.parentElement?.closest(headings) || node.matches?.(watched)) return true;
+        if (record.type === 'attributes') return node === reply || (gemini && obstacles.has(node)) ||
+          node.matches('.markdown,[data-markdown-text-style]') || node.querySelector(watched);
         return [...record.addedNodes,...record.removedNodes].some(el =>
-          el.nodeType === 1 && (el.matches(headings) || el.querySelector(headings)));
+          el.nodeType === 1 && (el.matches(watched) || el.querySelector(watched)));
       })) {
         dirty = true;
         schedule();
@@ -451,7 +467,7 @@
 
     function changeReply(node) {
       if (node === reply) return;
-      if (kimi && !node) {
+      if (obstacleResize && !node) {
         obstacleResize.disconnect();
         obstacles.clear();
       }
@@ -592,10 +608,8 @@
     function dispose() {
       motion?.abort();
       listeners.abort();
-      if (kimi) {
-        obstacleResize.disconnect();
-        railChanges.disconnect();
-      }
+      if (obstacleResize) obstacleResize.disconnect();
+      if (railChanges) railChanges.disconnect();
       resize.disconnect();
       changes.disconnect();
       cancelAnimationFrame(frame);

@@ -3,8 +3,9 @@
   'use strict';
   const {t} = globalThis.RefinedChatGPTI18n;
   const site = globalThis.RefinedChatGPTPlatforms.key;
-  const codeWrapper = {kimi:'.segment-code',deepseek:'.md-code-block',claude:'[data-not-prose] [role="group"],[data-not-prose]'}[site];
-  const nativeTools = {kimi:'.table-buttons,.segment-code-header',deepseek:'.md-code-block-banner',claude:'[data-chrome]'}[site];
+  const codeWrapper = {gemini:'code-block,.code-block',kimi:'.segment-code',deepseek:'.md-code-block',claude:'[data-not-prose] [role="group"],[data-not-prose]'}[site];
+  const nativeTools = {gemini:'.code-block-decoration,.code-block-header,.table-block-actions,.table-actions',
+    kimi:'.table-buttons,.segment-code-header',deepseek:'.md-code-block-banner',claude:'[data-chrome]'}[site];
   const {chartSelector,chartOptions,pendingMermaid,citationSelector,codePanelSelector,
     panelSource,literalCode,editorCode,mathInfo} = globalThis.RefinedChatGPTCopy;
   const formula = '[data-math-display="true"],.katex-display,mjx-container[display="true"],math[display="block"],[data-math="block"],[data-math="display"]';
@@ -40,6 +41,10 @@
       if (!node.rows.length || node.matches('[role="presentation"],[role="none"]')) return;
       kind = 'table';
       panel = node.closest('[data-markdown-table]') || node;
+      if (site==='gemini') {
+        const block=node.closest('table-block,.table-block-component');
+        if (block && root.contains(block) && block.querySelectorAll('table').length===1) panel=block;
+      }
       // 旧版没有表格容器标记，只在单表的局部容器内查找原生操作。
       if (panel === node) {
         for (let p=node.parentElement; p && p!==root && root.contains(p); p=p.parentElement) {
@@ -78,7 +83,7 @@
     if (kind !== 'table' && kind !== 'code') return;
     if (nativeTools) {
       const controls=':is(button,[role="button"],.ds-icon-button,.icon-button,.table-action-btn):not([data-refined-chatgpt-figure])';
-      const bar=panel.querySelector(rows ? '.table-buttons' : kind==='code' ? nativeTools : '[data-block-actions]');
+      const bar=panel.querySelector(rows ? '.table-buttons' : kind==='code' || site==='gemini' ? nativeTools : '[data-block-actions]');
       const first=bar?.querySelector(controls);
       if (first && !first.parentElement.closest('button,a,[role="button"],[hidden],[inert]')) return first;
     }

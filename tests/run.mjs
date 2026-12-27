@@ -18,7 +18,7 @@ import {checkLibrary} from './library.mjs';
 
 const manifest = JSON.parse(readFileSync(new URL('../extension/manifest.json', import.meta.url)));
 assert.equal(manifest.manifest_version, 3);
-const sites = ['https://chatgpt.com/*', 'https://chat.openai.com/*', 'https://www.kimi.com/*', 'https://chat.deepseek.com/*', 'https://claude.ai/*'];
+const sites = ['https://chatgpt.com/*', 'https://chat.openai.com/*', 'https://www.kimi.com/*', 'https://chat.deepseek.com/*', 'https://gemini.google.com/*', 'https://claude.ai/*'];
 assert.equal(manifest.content_scripts.length,3);
 const [standard,,claude]=manifest.content_scripts;
 assert.deepEqual(standard.matches,sites.slice(0,-1));
@@ -57,6 +57,7 @@ for (const size of [16,32,48,128]) {
   assert.equal(png.readUInt32BE(20),size);
 }
 const unpacked = process.argv.includes('--mv3');
+const nativeOnly = process.argv.includes('--native');
 const extension = fileURLToPath(new URL('../extension',import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'refined-chatgpt-'));
 const browser = spawn(process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -154,11 +155,11 @@ try {
   await send('Network.enable');
   if (unpacked) await checkUnpacked(send,evaluate);
   else {
-    if (!process.argv.includes('--edges')) await checkPlatforms(send,evaluate,dir);
-    await checkEdges(send,evaluate,mkdtempSync(join(dir,'edges-')));
+    if (!nativeOnly && !process.argv.includes('--edges')) await checkPlatforms(send,evaluate,dir);
+    await checkEdges(send,evaluate,mkdtempSync(join(dir,'edges-')),nativeOnly);
   }
   assert.deepEqual(unexpected, []);
-  if (!unpacked && !process.argv.includes('--platforms') && !process.argv.includes('--edges')) await checkExisting();
+  if (!unpacked && !nativeOnly && !process.argv.includes('--platforms') && !process.argv.includes('--edges')) await checkExisting();
 } finally {
   if (browser.pid && browser.exitCode === null && browser.signalCode === null) {
     const closed = once(browser, 'exit');

@@ -489,7 +489,9 @@
       }
       const size = panel?.getBoundingClientRect();
       const height = size?.height ?? paletteHeight(clip.width);
-      const above = rect.top - height - 7, below = rect.bottom + 7;
+      const shell=sites.key==='gemini' && menuShell?.getBoundingClientRect();
+      const above = Math.min(rect.top,shell?.top ?? rect.top) - height - 7;
+      const below = Math.max(rect.bottom,shell?.bottom ?? rect.bottom) + 7;
       const upwards = rect.top < bounds.top;
       const y = upwards && above >= 6 ? above : !upwards && below + height <= innerHeight - 6 ? below :
         upwards ? Math.min(bounds.bottom + 7,innerHeight - height - 6) : Math.max(6,bounds.top - height - 7);
@@ -649,7 +651,7 @@
       } else {
         // 没有原生选区菜单时，紧贴选区展示独立按钮。原生菜单迟到时会移入其中。
         action.popover = 'manual';
-        action.style.cssText = 'position:fixed;inset:auto;margin:0;cursor:pointer;font:500 14px/1.4 system-ui;padding:6px 11px;border-radius:9px;border:1px solid #8883;color-scheme:light dark;background:light-dark(white,#303030);color:light-dark(#171717,#fafafa);box-shadow:0 3px 12px #0002';
+        action.style.cssText = 'position:fixed;inset:auto;margin:0;cursor:pointer;font:500 14px/1.4 system-ui;padding:6px 11px;border-radius:9px;border:1px solid #8883;color-scheme:var(--refined-chatgpt-scheme,light dark);background:light-dark(white,#303030);color:light-dark(#171717,#fafafa);box-shadow:0 3px 12px #0002';
         if (adapters) Object.assign(action.style,{alignItems:'center',whiteSpace:'nowrap',maxWidth:Math.max(40,innerWidth-12)+'px'});
         document.body.append(action);
         action.showPopover();
@@ -663,7 +665,8 @@
       const rect = tracked.range.getBoundingClientRect();
       const container = scrollParent(tracked.root);
       const clip = viewport(container,tracked.root);
-      if (rect.bottom <= clip.top || rect.top >= clip.bottom || rect.right <= clip.left || rect.left >= clip.right) {
+      if (rect.bottom <= clip.top || rect.top >= clip.bottom || rect.right <= clip.left || rect.left >= clip.right ||
+          (sites.key==='gemini' && clip.width<180)) {
         hidePalette();
         menuShell?.removeAttribute('data-refined-excerpt-shift');
         failure?.tip.remove();
@@ -688,13 +691,19 @@
       }
       if (action.popover) {
         const {width,height} = action.getBoundingClientRect();
-        action.style.left = Math.max(clip.left+6,Math.min(rect.left,clip.right-width-6)) + 'px';
+        let left=Math.max(clip.left+6,Math.min(rect.left,clip.right-width-6));
         let top=Math.max(6,rect.top > height+8 ? rect.top-height-6 : Math.min(innerHeight-height-6,rect.bottom+6));
         const avoid=menuShell?.getBoundingClientRect();
-        if (avoid && top<avoid.bottom+4 && top+height>avoid.top-4) {
+        // 有的 Gemini 版本只定位 Ask Gemini 按钮本身。不能往按钮中再嵌按钮。
+        if (native?.beside && avoid.left-width-12>=clip.left && avoid.top>=clip.top &&
+            avoid.bottom<=clip.bottom && avoid.right<=clip.right) {
+          left=avoid.left-width-6;
+          top=avoid.top+(avoid.height-height)/2;
+        } else if (avoid && top<avoid.bottom+4 && top+height>avoid.top-4) {
           const below=Math.max(rect.bottom,avoid.bottom)+6;
           top=below+height<innerHeight-5 ? below : Math.max(5,Math.min(rect.top,avoid.top)-height-6);
         }
+        action.style.left=left+'px';
         action.style.top=top+'px';
       }
       positionPalette(rect,clip);
@@ -722,7 +731,8 @@
       if (adapters) removeClones();
       observer.observe(document.body,{childList:true,subtree:true,characterData:!!adapters,
         attributeFilter:['hidden','aria-hidden','class','style','data-selection-popup','data-selection-shortcut',
-          ...(adapters ? ['aria-label','role','title','data-testid','inert','open'] : [])]});
+          ...(adapters ? ['aria-label','role','title','data-testid','inert','open'] : []),
+          ...(sites.key==='gemini' ? ['data-test-id'] : [])]});
       if (adapters) observer.observe(document.documentElement,{attributeFilter:['class','style','data-theme','data-mode']});
       // 只在首次展示时给原生菜单留出时间。后续切换宿主时复用同一个按钮和保存状态。
       timer = setTimeout(() => { timer = null; scheduleMenu(); },120);

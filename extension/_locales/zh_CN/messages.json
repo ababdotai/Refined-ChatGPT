@@ -4,6 +4,6 @@
     "message": "Refined ChatGPT"
   },
   "extensionDescription": {
-    "message": "在 ChatGPT、Kimi、DeepSeek 和 Claude 中搜索提问、跳转章节、保存和导出本地摘记，复制回答到 Markdown 或飞书。"
+    "message": "在 ChatGPT、Gemini、Kimi、DeepSeek 和 Claude 中搜索提问、跳转章节、保存和导出本地摘记，复制回答到 Markdown 或飞书。"
   }
 }

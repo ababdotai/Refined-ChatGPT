@@ -16,6 +16,12 @@
   --refined-chatgpt-fill-yellow: rgba(255, 200, 82, .36);
 }
 
+:root[data-refined-chatgpt-theme=dark] { --refined-chatgpt-scheme: dark; }
+:root[data-refined-chatgpt-theme=light] { --refined-chatgpt-scheme: light; }
+:root[data-refined-chatgpt-theme] button[data-refined-chatgpt-figure] {
+  color-scheme: var(--refined-chatgpt-scheme);
+}
+
 ::highlight(refined-chatgpt-excerpt-wavy-pink),
 ::highlight(refined-chatgpt-excerpt-underline-pink),
 ::highlight(refined-chatgpt-excerpt-wavy-purple),
@@ -159,7 +165,7 @@ button[data-refined-chatgpt-figure=overlay]:is([data-figure-kind=table],[data-fi
   user-select: none;
 }
 [data-refined-chatgpt-excerpt-error][popover] {
-  color-scheme: light dark;
+  color-scheme: var(--refined-chatgpt-scheme,light dark);
   width: 308px;
   padding: 10px 14px;
   border: 1px solid light-dark(#00000018,#ffffff22);

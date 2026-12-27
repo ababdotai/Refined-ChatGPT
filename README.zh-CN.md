@@ -12,6 +12,8 @@
   <a href="https://github.com/ababdotai/Refined-ChatGPT/releases/latest">更新说明</a>
 </p>
 
+**源码版已加入 Gemini 实验性支持。** v0.9.0 下载包仍支持原来的四个平台。在 Gemini 对话中，选中文字后可从菜单首项摘记，回答末尾的原生图标旁可复制 Markdown 或飞书格式。找不到合适的菜单、操作行或空间不足时，扩展会单独显示入口。登录后的布局仍待实测。
+
 **v0.9.0 新增 Claude、Kimi 和 DeepSeek 实验性支持。** 在这三个站点也能查找提问、按章节跳转、摘记和复制回答。打开摘记库，点平台图标即可筛选来源。新版已用离线示例验证，登录后的页面布局仍可能有差异。下方截图、侧聊和思考摘记以 ChatGPT 为例。
 
 <img src="docs/screenshots/answer-outline-zh.png" width="100%" alt="左侧回答目录定位到「1.25 秒，还是 1.78 秒？」，中间的回答用三种划线标出结论和异常值，右侧按提问汇总五条摘记。下方可复制到 Markdown 或飞书。">
@@ -129,7 +131,7 @@
 
 ## 隐私与本地数据
 
-扩展仅在 `chatgpt.com`、`chat.openai.com`、`www.kimi.com`、`chat.deepseek.com` 和 `claude.ai` 的 HTTPS 顶层页面注入脚本，覆盖这五个主机的全部路径。偏好和会话数据按平台分开，摘记库可按平台名称搜索。摘记库在独立的扩展标签页中打开。它在本地处理内容，无需 API 密钥，不上传对话，不读取剪贴板，也不接管普通复制快捷键。
+v0.9.0 仅在 `chatgpt.com`、`chat.openai.com`、`www.kimi.com`、`chat.deepseek.com` 和 `claude.ai` 的 HTTPS 顶层页面注入脚本，覆盖这五个主机的全部路径。源码版另包含 `gemini.google.com`。偏好和会话数据按平台分开，摘记库可按平台名称搜索。摘记库在独立的扩展标签页中打开。它在本地处理内容，无需 API 密钥，不上传对话，不读取剪贴板，也不接管普通复制快捷键。
 
 从 v0.8.0 起，扩展会记录新摘记的保存时间。目录缓存开启时可附上简短的对话标题，侧聊可记录主对话 ID。导出不会附带缓存的提问预览。HTML 和 JSON 可包含已有缩略图，原文件仍需从来源对话获取。
 

@@ -25,7 +25,7 @@
   function isStreaming(node) {
     if (adapter) {
       if (node.closest(live)) return true;
-      if (sites.key !== 'claude') return !!node.querySelector(live);
+      if (sites.key !== 'claude' && sites.key !== 'gemini') return !!node.querySelector(live);
       // 操作按钮自己可能还在忙，不能据此判定整条回答仍在生成。
       return [...node.querySelectorAll(live)].some(el => !el.closest(busyControls));
     }
@@ -44,8 +44,17 @@
   const activePage = () => document.querySelector('[data-app-shell-active-page="true"]') || document;
   const visibleRegion = node => !node.closest(auxiliary+',[hidden],[inert],[aria-hidden="true"]') &&
     (node.checkVisibility({visibilityProperty:true}) || getComputedStyle(node).display === 'contents');
+  const geminiEdges = sites.key==='gemini' &&
+    'side-navigation-content,mat-sidenav,bard-sidenav,immersive-panel,canvas-panel,.conversation-navigation,.turn-navigation,[data-test-id="canvas-panel"]';
   function primaryThread() {
     if (adapter) {
+      // Gemini 侧栏也有 infinite-scroller。限于对话历史，不能把历史导航或 Canvas 当作正文。
+      if (geminiEdges) {
+        const chat=[...document.querySelectorAll('chat-window')].find(visibleRegion);
+        const history=[...(chat || document).querySelectorAll('infinite-scroller.chat-history,.chat-history')]
+          .find(node=>visibleRegion(node) && !node.closest(excluded));
+        if (history || chat) return history || chat;
+      }
       const mains = [...document.querySelectorAll('main,[role="main"]')].filter(visibleRegion);
       const main = mains.find(node=>node.querySelector(prompt+','+assistant)) || mains[0] || document.body;
       // 某些站点的历史列表也用虚拟滚动，只有带本平台消息的区域才可当作正文栏。
@@ -66,7 +75,7 @@
   }
 
   // 宿主可能只切换两个现有容器的 display，或在挂载后才补齐行标记。
-  const attributes = sites.privacyAttributes.concat(['data-conversation-id','data-chat-id'],adapter ? ['class','style','data-role','data-index','data-rs-index','data-perf-row-streaming',
+  const attributes = sites.privacyAttributes.concat(['data-conversation-id','data-chat-id'],geminiEdges ? ['data-test-id','data-is-temporary'] : [],adapter ? ['class','style','data-role','data-index','data-rs-index','data-perf-row-streaming',
     'data-test-render-count','data-is-streaming','data-streaming',
     'data-virtual-list-item-key','data-message-uuid','data-segment-id','data-autoscroll-container',
     'contenteditable','aria-busy','hidden','aria-hidden','inert'] : []);
@@ -293,8 +302,10 @@
   }
   // true 表示显式归属，false 表示冲突，undefined 表示宿主没有提供证据。
   function declaredOwner(node,id) {
+    if (geminiEdges) id=id.replace(/^u\d+\./,'');
     const selector='[data-conversation-id],[data-chat-id]';
-    const conflicts=el=>[el.dataset.conversationId,el.dataset.chatId].some(value=>value!==undefined && value!==id);
+    const conflicts=el=>[el.dataset.conversationId,el.dataset.chatId].some(value=>
+      value!==undefined && value!==id && !(geminiEdges && value==='c_'+id));
     let declared;
     for (let el=node.closest(selector); el; el=el.parentElement?.closest(selector)) {
       if (conflicts(el)) return false;
@@ -432,6 +443,10 @@
 
   // 短回答还没撑出滚动条时也要保留分栏的边界。普通居中排版的 main 仍可用整页留白。
   function scrollParent(node) {
+    if (geminiEdges) {
+      const history=node.closest('infinite-scroller.chat-history,.chat-history');
+      if (history && /auto|scroll|overlay/.test(getComputedStyle(history).overflowY)) return history;
+    }
     let short;
     for (let el = node.parentElement; el && el !== document.body; el = el.parentElement) {
       if (el.matches(timeline)) return el;
@@ -450,9 +465,29 @@
     const box = region.getBoundingClientRect();
     const start = box.left + region.clientLeft;
     let left = Math.max(0,start), right = Math.min(innerWidth,start + region.clientWidth);
-    if (page && region.matches('main') && Math.abs(left+right-container.clientWidth)<2) {
+    if (!geminiEdges && page && region.matches('main') && Math.abs(left+right-container.clientWidth)<2) {
       left = 0;
       right = container.clientWidth;
+    }
+    if (geminiEdges) {
+      const chat=node?.closest('chat-window')?.getBoundingClientRect();
+      if (chat?.width) {
+        // 窄滚动区在聊天窗口居中时，外侧留白仍能容纳目录。
+        const centered=region.matches('.chat-history') && box.width<chat.width-32 &&
+          Math.abs(box.left+box.right-chat.left-chat.right)<24;
+        left=Math.max(centered ? 0 : left,chat.left);
+        right=Math.min(centered ? document.documentElement.clientWidth : right,chat.right);
+      }
+      // 有的布局挤压聊天栏，有的浮在上面。只扣实际遮住的区域，收起后不留占位。
+      for (const panel of document.querySelectorAll(geminiEdges)) {
+        if (panel.contains(node) || panel.closest('[hidden],[inert],[aria-hidden=true]') ||
+            !panel.checkVisibility({visibilityProperty:true,opacityProperty:true})) continue;
+        const r=panel.getBoundingClientRect();
+        if (!r.width || r.height<32 || r.bottom<box.top || r.top>box.bottom ||
+            r.right<=left || r.left>=right) continue;
+        if (r.left<=left+64) left=Math.min(right,r.right);
+        else if (r.right>=right-64) right=Math.max(left,r.left);
+      }
     }
     return {region,left,right,width:Math.max(0,right-left),
       top:page ? 0 : Math.max(0,box.top),bottom:page ? innerHeight : Math.min(innerHeight,box.bottom)};
@@ -460,6 +495,6 @@
   globalThis.RefinedChatGPTMessages = Object.freeze({
     prompt,assistant,thought,thoughtText,excluded,nonBody,isStreaming,threadNodes,inThread,scrollParent,viewport,sideChats,rightPane,sideChat,sideThread,
     attributes,identity,currentMessage,waiting,unconfirmed,fingerprint,sameOwner,bodyStamp,bodyText,copyGuard,stage,declaredOwner,
-    live,layoutRetry,layoutFound,visibleBox
+    live,layoutRetry,layoutFound,visibleBox,geminiEdges
   });
 })();

@@ -53,7 +53,7 @@ export async function checkPlatforms(send,evaluate,dir) {
   const labels='rows.map(r=>r.title)';
   const answerHost='[data-refined-chatgpt-answer-outline]';
   const routes={chatgpt:'https://chatgpt.com/c/',kimi:'https://www.kimi.com/chat/',
-    deepseek:'https://chat.deepseek.com/a/chat/s/',claude:'https://claude.ai/chat/'};
+    deepseek:'https://chat.deepseek.com/a/chat/s/',gemini:'https://gemini.google.com/app/',claude:'https://claude.ai/chat/'};
   const previous={};
   for (const [site,base] of Object.entries(routes)) {
     console.log('合成夹具 '+site+' · 真实站点未验证');
@@ -139,7 +139,7 @@ export async function checkPlatforms(send,evaluate,dir) {
     await settle();
     assert.equal(await live.read('$("nav").ariaBusy'),'true');
     assert.deepEqual(await live.read(labels),['先统一观测时间','计算温差']);
-    // ChatGPT 的旧版角色容器在流式时保留复制，三个适配站等待生成结束。
+    // ChatGPT 的旧版角色容器在流式时保留复制，其他适配站等待生成结束。
     assert.equal(await evaluate(count),site==='chatgpt'?3:2);
     await until('document.querySelector("#status").textContent.includes("生成结束")');
     await settle();
@@ -203,6 +203,15 @@ export async function checkPlatforms(send,evaluate,dir) {
     await saveText();
     await wait(320);
     assert.deepEqual(await evaluate('lab.state()'),before);
+    if (site==='gemini') {
+      await evaluate('lab.main.classList.add("temporary-chat");lab.visit("b")');
+      await settle();
+      await saveText();
+      await wait(380);
+      assert.deepEqual(await evaluate('lab.state()'),before);
+      await evaluate('lab.main.classList.remove("temporary-chat")');
+      console.log('PASS Gemini · 对话历史带临时标记，只在页面内保留选区摘记');
+    }
     await evaluate('lab.delay=180;lab.visit("b")');
     await settle();
     await evaluate('lab.delay=0;lab.visit("a")');
@@ -237,7 +246,7 @@ export async function checkPlatforms(send,evaluate,dir) {
       assert.equal(await final.read('rows.length'),3);
       await evaluate('document.querySelector("#noise").remove()');
       // 新建页先出现第一轮，随后 URL 获得正式 ID，DOM 保持原样。
-      await evaluate(`lab.route.pathname=${JSON.stringify(site==='claude'?'/new':'/')}; lab.render(); dispatchEvent(new PopStateEvent("popstate"))`);
+      await evaluate(`lab.route.pathname=${JSON.stringify(site==='claude'?'/new':site==='gemini'?'/app':'/')}; lab.render(); dispatchEvent(new PopStateEvent("popstate"))`);
       await settle();
       assert.equal(await evaluate(count),3);
       await evaluate(`lab.route.href=${JSON.stringify(base+'promoted')};dispatchEvent(new PopStateEvent("popstate"))`);
@@ -257,12 +266,12 @@ export async function checkPlatforms(send,evaluate,dir) {
 
 async function checkLibraryAndRoutes({page,previous,load,evaluate,mouse,until,settle,routes}) {
   await mouse('#library');
-  await until('document.querySelectorAll(".card").length===8');
+  await until('document.querySelectorAll(".card").length===10');
   assert.deepEqual(await evaluate('lab.state()'),previous);
   await until('[...document.querySelectorAll(".platform-icon")].every(img=>img.naturalWidth>0)');
-  assert.equal(await evaluate('document.querySelectorAll("#platforms button").length'),4);
-  assert.equal(await evaluate('document.querySelectorAll("#chats .platform-icon").length'),4);
-  assert.equal(await evaluate('document.querySelectorAll(".origin .platform-icon").length'),8);
+  assert.equal(await evaluate('document.querySelectorAll("#platforms button").length'),5);
+  assert.equal(await evaluate('document.querySelectorAll("#chats .platform-icon").length'),5);
+  assert.equal(await evaluate('document.querySelectorAll(".origin .platform-icon").length'),10);
   const data=await evaluate('RefinedLibraryData.read().then(m=>m.notes.map(n=>[n.source.platform,n.url,n.source.name]))');
   for (const [site,base] of Object.entries(routes)) {
     const group=data.filter(([p])=>p===site);
@@ -286,7 +295,7 @@ async function checkLibraryAndRoutes({page,previous,load,evaluate,mouse,until,se
     console.log('PASS 摘记库 · '+site+' 本地来源图标、平台筛选、同名对话、全文与整表切换');
   }
   await mouse('[data-platform=claude]');
-  assert.equal(await evaluate('document.querySelectorAll(".card").length'),8);
+  assert.equal(await evaluate('document.querySelectorAll(".card").length'),10);
   assert.deepEqual(await evaluate('lab.state()'),previous);
   const exports=await evaluate(`(async()=>{
     const {notes}=await RefinedLibraryData.read();
@@ -355,7 +364,14 @@ async function checkLibraryAndRoutes({page,previous,load,evaluate,mouse,until,se
   await mouse('[data-kind=""]');
   assert.equal(await evaluate('document.querySelectorAll(".card").length'),4);
   assert.deepEqual(await evaluate('lab.state()'),{...old,'excerpts:v1:kimi:legacy':[],'excerpts:v1:deepseek:legacy':[]});
-  const invalid=['http://chatgpt.com/c/x','https://www.kimi.com.example.invalid/chat/x','https://claude.ai:9443/chat/x',
+  const scoped='https://gemini.google.com/u/2/app/demo-a';
+  assert.equal(await evaluate('RefinedChatGPTPlatforms.keyFor(new URL("'+scoped+'?source=test#x"))'),'outline:v1:gemini:u2.demo-a');
+  assert.equal(await evaluate('RefinedChatGPTPlatforms.sourceURL("gemini","u2.demo-a")'),scoped);
+  assert.ok(await evaluate('!RefinedChatGPTPlatforms.sourceURL("gemini","u2../settings")'));
+  assert.equal(await evaluate('RefinedLibraryData.collect({"excerpts:v1:gemini:u2.demo-a":[{uid:"one",text:"example"}]}).notes[0].url'),scoped);
+  const invalid=['https://gemini.google.com/share/alpha','https://gemini.google.com.example.invalid/app/alpha',
+    'https://gemini.google.com/app/settings','https://gemini.google.com/app/temporary','https://gemini.google.com/app/alpha/nested',
+    'https://gemini.google.com/u/name/app/alpha','https://gemini.google.com/u/1/app/a%2Fb','http://chatgpt.com/c/x','https://www.kimi.com.example.invalid/chat/x','https://claude.ai:9443/chat/x',
     'https://www.kimi.com/chat/new','https://claude.ai/project/x','https://chat.deepseek.com/share/x',
     'https://chat.deepseek.com/a/chat/s/a%2Fb','https://www.kimi.com/chat/x/y','https://chatgpt.com/share/alpha'];
   for (const base of Object.values(routes)) {
@@ -376,5 +392,5 @@ async function checkLibraryAndRoutes({page,previous,load,evaluate,mouse,until,se
     assert.deepEqual(await evaluate('lab.state()'),{...old,'excerpts:v1:kimi:legacy':[],'excerpts:v1:deepseek:legacy':[]});
     assert.ok(await evaluate('lab.reads.every(k=>!k.includes(":v1:"))'));
   }
-  console.log('PASS 四平台模拟无痕 · 标记可用，未读写会话缓存或摘记');
+  console.log('PASS 五平台模拟无痕 · 标记可用，未读写会话缓存或摘记');
 }

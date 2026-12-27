@@ -22,6 +22,45 @@
   }
   // ChatGPT 继续使用原偏好键。会话键由站点路由生成，摘记库在扩展页汇总各来源。
   const site = globalThis.RefinedChatGPTPlatforms;
+  // Gemini 可独立于系统切换主题。只传递给扩展的普通 DOM、顶层弹窗和 Shadow DOM，
+  // 不改写宿主的 color-scheme，也不缓存成用户偏好。
+  if (site.key==='gemini') {
+    const root=document.documentElement;
+    const shells='chat-app,chat-window,.chat-history';
+    const attr='data-refined-chatgpt-theme';
+    let frame,chat;
+    function updateTheme() {
+      frame=0;
+      chat=document.querySelector('chat-window .chat-history') ||
+        document.querySelector('chat-window,.chat-history') || document.querySelector('chat-app') || document.body;
+      let scheme,background,preferred;
+      for (let el=chat;el;el=el.parentElement) {
+        const value=el.dataset.theme || el.dataset.mode || el.dataset.colorScheme;
+        if (value==='dark' || value==='light') {scheme=value;break}
+        if (el.matches('.dark-theme,.theme-dark,.dark')) {scheme='dark';break}
+        if (el.matches('.light-theme,.theme-light,.light')) {scheme='light';break}
+        if (background) continue;
+        const css=getComputedStyle(el);
+        const rgb=css.backgroundColor.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+        if (rgb) background=(rgb[1]*.213+rgb[2]*.715+rgb[3]*.072)<128 ? 'dark' : 'light';
+        else if (['dark','light'].includes(css.colorScheme)) preferred ||= css.colorScheme;
+      }
+      scheme ||= background || preferred;
+      if (root.getAttribute(attr)===(scheme || null)) return;
+      if (scheme) root.setAttribute(attr,scheme);
+      else root.removeAttribute(attr);
+    }
+    const schedule=()=>{if (!frame) frame=requestAnimationFrame(updateTheme)};
+    new MutationObserver(records=>{
+      if (frame) return;
+      // 忽略正文内的流式更新，只检查聊天栏和它上面的主题容器。
+      if (!chat?.isConnected || records.some(r=>r.target.contains(chat) &&
+          (r.type==='attributes' || [...r.addedNodes].some(n=>n.nodeType===1 &&
+            (n.contains(chat) || n.matches(shells) || n.querySelector(shells)))))) schedule();
+    }).observe(root,{subtree:true,childList:true,attributeFilter:['class','style','data-theme','data-mode','data-color-scheme']});
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change',schedule);
+    updateTheme();
+  }
   const prefix = site.adapter ? site.key + ':' : '';
   const preferences = ['feishuMode','outlineWidth','outlineJumpMode','excerptPreviewLimit'];
   const stored = key => preferences.includes(key) ? prefix + key : key;
