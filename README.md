@@ -3,18 +3,21 @@
 </p>
 <h1 align="center">Refined ChatGPT</h1>
 <p align="center"><strong>Good answers shouldn’t get lost in long chats.</strong><br>
-  Find a prompt, jump to a section and mark what matters. Copy a passage or a full reply to Markdown or Feishu.</p>
+  Find a prompt, jump to a section and add notes to the passages you save. Copy a passage or a full reply to Markdown or Feishu.</p>
 <p align="center">
   <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>　
-  <a href="https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.9.0/Refined-ChatGPT-v0.9.0.zip">Download for Chrome v0.9.0</a> ·
+  <a href="https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.10.0/Refined-ChatGPT-v0.10.0.zip">Download for Chrome v0.10.0</a> ·
   <a href="#installation">Installation</a> ·
+  <a href="#add-a-note-to-a-passage">Add a note</a> ·
   <a href="#find-and-export-excerpts-across-chats">Excerpt library</a> ·
   <a href="https://github.com/ababdotai/Refined-ChatGPT/releases/latest">Release notes</a>
 </p>
 
-**Gemini is available in the source tree for testing.** The v0.9.0 download still covers four platforms. In Gemini chats, look for Save excerpt at the start of the selection toolbar and the two copy buttons beside the reply actions. When the page has no suitable toolbar or space is tight, the extension shows separate controls. Signed-in Gemini layouts still need verification.
+**New in v0.10.0** — Gemini joins ChatGPT, Claude, Kimi and DeepSeek. On all five sites, you can search prompts, jump to headings, [add a note to a passage](#add-a-note-to-a-passage) and find it again in one local library.
 
-**v0.9.0 adds experimental support for Claude, Kimi and DeepSeek.** Find prompts, jump to sections, save excerpts and copy replies across all four sites. Click a platform icon in the library to filter by source. The new integrations were tested on offline examples. Signed-in pages may differ. The screenshots, side chats and thinking excerpts below refer to ChatGPT.
+In **Gemini**, select text to see **Save excerpt** and **Add note** alongside **Ask Gemini**. Look for **Copy as Markdown** and **Copy to Feishu** at the end of the reply. If the page has no suitable menu or there isn't enough room, the controls appear separately.
+
+Support for Gemini, Claude, Kimi and DeepSeek is experimental. Signed-in layouts may differ from the offline examples. Side chats and excerpts from thinking summaries are specific to ChatGPT.
 
 <img src="docs/screenshots/answer-outline-en.png" width="100%" alt="The answer outline points to “1.25 or 1.78 seconds?” on the left. The reply shows a chart, three marked passages and copy buttons. Five excerpts are grouped by prompt on the right.">
 
@@ -45,9 +48,7 @@ Choose **Fast** or **Smooth** jumps in **Outline settings**. Width and jump pref
 
 ## Save passages, tables and diagrams by prompt
 
-Select text in a prompt or reply and click **Save excerpt** for a pale green highlight. You can save a passage while the reply is still streaming. The button appears first in ChatGPT’s selection menu or next to the selected text if the menu is absent.
-
-**Add a note (source build).** Select text and click **Add note** beside **Save excerpt**. Write in the popover next to the passage. Click **Save** or press `⌘ Enter` or `Ctrl Enter` to save both the note and the excerpt with the current marking style. Each excerpt can have one note. Search, edit, or remove it in **Excerpts** or the library. Copying a single excerpt keeps your note private. To share notes, check **Include my notes** when exporting.
+Select text in a prompt or reply and click **Save excerpt**. The default mark is a pale green highlight. You can save a passage while the reply is still streaming. The button appears first in ChatGPT’s selection menu or next to the selected text if the menu is absent.
 
 **Spotted a useful line while ChatGPT was thinking?** Select the visible text and save it. Search for **Thinking** in Excerpts to find it again. Clicking the excerpt tries to expand the original thinking summary. If ChatGPT changes or removes that passage, you can still read the text you saved.
 
@@ -73,16 +74,30 @@ Click the **A** beside an excerpt to change its style. [Select the same passage 
   <img src="docs/screenshots/style-en.png" width="32%" alt="Edit the style and color of a saved excerpt">
 </p>
 
+## Add a note to a passage
+
+One slow visit pushed the average page load time up to 1.78 seconds. Was it on a mobile network? Save the question with the numbers so you know what to check next.
+
+1. Select text in a prompt or reply and click **Add note** beside **Save excerpt**. Type in the small popover next to the selection.
+2. Click **Save** or press `⌘ Enter` or `Ctrl Enter`. This saves your note and the passage together, using your current marking style and color.
+3. Search for **mobile network** in the **Excerpts** panel. Click the note below the passage to edit it, or click the passage to jump back to the original. If you forget which chat it came from, search the **Excerpt library** across all five sites.
+
+<img src="docs/screenshots/gemini-notes-en.png" width="100%" alt="The Gemini example shows Add note beside Save excerpt and Ask Gemini. The right panel shows a note about mobile networks beneath the highlighted sentence.">
+
+*Captured in Chrome with the extension running on a local Gemini example. The conversation and site controls are simulated.*
+
+You can also add a note to an existing excerpt with the icon below the trash can. The panel stays open while you type. Each excerpt holds one note. Choose **Delete note** to keep the passage and its mark. Copying a single excerpt leaves your note out. To share it, select **Include my notes** when exporting.
+
 ## Find and export excerpts across chats
 
 Remember a table that compared interaction times, but forgot which chat it came from? Search for “interaction” in the **Excerpt library**. Open the card to see the matching cell, or choose **Go to original** to reopen the chat and locate the table.
 
 <img src="docs/screenshots/library-en.png" width="100%" alt="The library shows 14 excerpts from six example chats. Filters by type, color and conversation sit beside highlights, tables, a diagram and code.">
 
-- **Open the library** from **Dashboard** below More in ChatGPT’s left sidebar (the bird with a star in the source build, a bookmark in v0.9.0), **Open library** in the Excerpts panel, or the extension icon in Chrome’s toolbar.
-- **Find a passage** with `⌘ K`, `Ctrl K` or `/`. Search full excerpts, chat names and available prompt previews. Filter by type, color or chat. When you have excerpts from several sites, click a platform name to filter by site and click again to clear it. Switch between grid and list views, then open a card and use the arrow keys to browse.
+- **Open the library** from **Dashboard** below More in ChatGPT’s left sidebar (the bird with a star), **Open library** in the Excerpts panel, or the extension icon in Chrome’s toolbar.
+- **Find a passage** with `⌘ K`, `Ctrl K` or `/`. Search excerpts, your notes, chat names and available prompt previews. Filter by type, color or chat. When you have excerpts from several sites, click a platform name to filter by site and click again to clear it. Switch between grid and list views, then open a card and use the arrow keys to browse.
 - **Choose what to export** from the whole library, the filtered results or a selection across chats. Use **Review selection** to check your picks. You can leave out chat titles and links before sharing.
-- **Delete excerpts** with the trash icon on a card, list row or open excerpt. For several items, click **Select**, choose the excerpts and click **Delete selected**. Selections carry over when you change filters. Confirming permanently removes the local excerpts and their marks. Your original messages and outline cache stay intact.
+- **Delete excerpts** with the trash icon on a card, list row or open excerpt. For several items, click **Select**, choose the excerpts and click **Delete selected**. Selections carry over when you change filters. Confirming permanently removes the local excerpts, their notes and their marks. Your original messages and outline cache stay intact.
 - **Copy or download** Markdown, offline HTML, CSV, JSON or plain text. To paste several excerpts into a document, choose HTML in the [export dialog](docs/screenshots/library-export-en.png) and click **Copy rich text**. For a PDF, choose **Print / PDF** and save from the print dialog.
 
 The library reads saved excerpts from the current Chrome profile. Older excerpts may lack dates or links to a side chat’s parent, but you can still read them.
@@ -121,7 +136,7 @@ The local demo shows what the extension copies. Feishu may format it differently
 
 ## Installation
 
-1. Download [Refined-ChatGPT-v0.9.0.zip](https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.9.0/Refined-ChatGPT-v0.9.0.zip) and extract it.
+1. Download [Refined-ChatGPT-v0.10.0.zip](https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.10.0/Refined-ChatGPT-v0.10.0.zip) and extract it.
 2. Open `chrome://extensions`, turn on **Developer mode**, select **Load unpacked**, and choose the folder containing `manifest.json`.
 3. Refresh any open chat tabs and open a conversation. Controls follow Chrome’s interface language, using Simplified Chinese for Chinese locales and English otherwise. Light and dark themes are supported.
 
@@ -129,15 +144,17 @@ The local demo shows what the extension copies. Feishu may format it differently
 
 **Can’t save an excerpt after an update?** Once the extension has loaded, refresh the affected chat tab, select the passage again and save it. One tab refresh usually suffices.
 
-**Try it offline.** Extract the [source ZIP](https://github.com/ababdotai/Refined-ChatGPT/archive/refs/tags/v0.9.0.zip) and open [tests/outline.html](tests/outline.html) in Chrome for navigation and highlighting, or [tests/index.html](tests/index.html) to preview copied content. The demo leaves your system clipboard untouched.
+**Try it offline.** Extract the [source ZIP](https://github.com/ababdotai/Refined-ChatGPT/archive/refs/tags/v0.10.0.zip) and open [tests/outline.html](tests/outline.html) in Chrome for navigation and highlighting, or [tests/index.html](tests/index.html) to preview copied content. The demo leaves your system clipboard untouched.
 
 ## Privacy and local data
 
-The v0.9.0 extension runs only on top-level HTTPS pages at `chatgpt.com`, `chat.openai.com`, `www.kimi.com`, `chat.deepseek.com` and `claude.ai`. The source build also includes `gemini.google.com`. It matches all paths on those hosts so it can detect navigation into a chat without a page reload. Preferences, outlines and excerpts are stored separately for each platform. Search the local library by platform name. The library opens in its own extension tab. The extension processes content locally, requires no API key, never uploads conversations or reads your clipboard, and leaves normal copy shortcuts alone.
+The extension runs only on top-level HTTPS pages at `chatgpt.com`, `chat.openai.com`, `gemini.google.com`, `claude.ai`, `www.kimi.com` and `chat.deepseek.com`. It matches all paths on those hosts so it can detect navigation into a chat without a page reload. Gemini adds one host and requires no new browser API permissions.
+
+Preferences, outlines, excerpts and notes are stored locally by platform. The library opens in its own extension tab and searches across all five platforms. The extension needs no API key. It never uploads conversations or notes, reads from your clipboard or takes over standard copy shortcuts.
 
 Starting with v0.8.0, the extension records when you save a new excerpt. It can keep a short chat title when outline caching is enabled, or a parent chat ID for side chats. Exports omit cached prompt previews. HTML and JSON can include available thumbnails. Original files stay in the source chat.
 
-For regular chats, the extension caches prompt previews and their locations in your browser profile by default. Only items you choose to save appear in Excerpts. For images, the extension stores a location, a short caption and an optional thumbnail locally. It keeps neither the original file nor its temporary URL. If the browser cannot create a thumbnail, you can still click the caption to jump back. In detected temporary chats, Incognito windows and pages without a chat ID, the outline and excerpts last only for the current page. Private modes without a recognizable URL or page indicator may be treated as ordinary chats.
+For regular chats, the extension caches prompt previews and their locations in your browser profile by default. Only items you choose to save appear in Excerpts. For images, the extension stores a location, a short caption and an optional thumbnail locally. It keeps neither the original file nor its temporary URL. If the browser cannot create a thumbnail, you can still click the caption to jump back. In detected temporary chats, Incognito windows and pages without a chat ID, the outline, excerpts and notes last only for the current page. Private modes without a recognizable URL or page indicator may be treated as ordinary chats.
 
 **Deleting a chat online leaves local records in place.** To clear both, remove your excerpts first, then choose **Clear and turn off for this chat** in outline settings. Clearing the outline alone leaves your excerpts intact.
 
