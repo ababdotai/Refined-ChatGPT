@@ -437,7 +437,7 @@
       }
     }
     // 聚焦输入框会折叠原生选区。打开前只取定位快照，点保存时才新建或更新。
-    function editNote(saved,passage,anchor) {
+    function editNote(saved,passage,anchor,panel) {
       const current = session;
       if (!current || current.path !== sites.session()) return;
       if (!notes.ready()) return;
@@ -468,7 +468,7 @@
         });
         if (!written) throw new notes.Changed();
         if (!saved) current.ink = style;
-      },{temporary:!current.key,anchor:range || anchor,preview:saved ? null : preview,
+      },{temporary:!current.key,anchor:range || anchor,panel,preview:saved ? null : preview,
         bounds:range && (()=>root.isConnected && viewport(scrollParent(root),root))});
     }
     function hidePalette() {

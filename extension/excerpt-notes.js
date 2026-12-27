@@ -38,6 +38,7 @@
       background:var(--paper);border:1px solid var(--line);border-width:1px 0 0 1px;
       top:-5px;transform:rotate(45deg);pointer-events:none}
     :host([data-side=above]) .bubble::before{top:auto;bottom:-5px;transform:rotate(225deg)}
+    :host([data-side=left]) .bubble::before{top:var(--tip);left:auto;right:-5px;transform:rotate(135deg)}
     :host([data-away]) .bubble::before{display:none}
     blockquote{margin:0;padding-inline:9px 0;border-inline-start:3px solid var(--mark);
       color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -67,7 +68,7 @@
   `;
 
   // 不用模态遮罩。选区用 Range，列表和摘记库用触发按钮作为锚点。
-  function place(host,anchor,bounds) {
+  function place(host,anchor,bounds,panel) {
     const view=window.visualViewport;
     const events=new AbortController();
     const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
@@ -92,6 +93,18 @@
       host.style.width=width+'px';
       host.style.setProperty('--room',Math.max(80,bottom-top-20)+'px');
       const height=host.offsetHeight;
+      // 从列表编辑时给原面板留出空间。窄屏仍沿用锚点上方或下方的气泡。
+      const edge=panel?.getBoundingClientRect().left;
+      if (edge>=left+width+20 && rect.height) {
+        const center=(box.top+box.bottom)/2;
+        const y=clamp(center-height/2,top+9,bottom-height-9);
+        host.dataset.side='left';
+        host.removeAttribute('data-away');
+        host.style.setProperty('--tip',clamp(center-y-5,17,height-27)+'px');
+        host.style.left=edge-width-12+'px';
+        host.style.top=y+'px';
+        return;
+      }
       const target=(box.left+box.right)/2;
       const start=clamp(target-width/2,left+8,right-width-8);
       const below=bottom-box.bottom, above=box.top-top;
@@ -111,6 +124,10 @@
     const element=source.nodeType===1 ? source : source.parentElement;
     if (element) resize.observe(element);
     const options={capture:true,passive:true,signal:events.signal};
+    if (panel) {
+      resize.observe(panel);
+      panel.addEventListener('scroll',schedule,options);
+    }
     for (const type of ['scroll','resize']) {
       window.addEventListener(type,schedule,options);
       view?.addEventListener(type,schedule,options);
@@ -131,7 +148,7 @@
     return !active;
   }
 
-  function open(row,commit,{anchor,bounds,temporary=false,preview}) {
+  function open(row,commit,{anchor,bounds,temporary=false,preview,panel}) {
     if (!ready()) return;
     const original = text(row);
     const host = document.createElement('div');
@@ -149,6 +166,8 @@
     }
     add(root,'style',css);
     const dialog = add(root,'div','','bubble');
+    // 宿主向快捷键扩展声明可编辑，真正可以输入的仍然只有 textarea。
+    dialog.contentEditable = 'false';
     dialog.setAttribute('role','dialog');
     dialog.setAttribute('aria-label',t(original ? 'editNote' : 'writeNote'));
     const quote = add(dialog,'blockquote',row.text);
@@ -251,11 +270,27 @@
     const parent = anchor.closest?.('dialog[open]') || document.body;
     parent.append(host);
     host.showPopover();
-    const cleanup = place(host,anchor,bounds);
+    const cleanup = place(host,anchor,bounds,panel);
     const canClose = () => !busy && input.value === original;
+    let pointing = false;
     const outside = e => {
+      pointing = true;
+      setTimeout(() => { pointing = false; },0);
       if (e.target !== host && canClose()) close();
     };
+    // Vimium 若先捕获 Esc，会吞掉按键并对宿主调用 blur()。仅处理焦点落回
+    // 本页 body 的情况，鼠标、Tab 和切换窗口照常。失焦本身绝不能丢弃草稿。
+    if (globalThis.RefinedChatGPTSearch) input.addEventListener('blur', e => {
+      if (e.relatedTarget || pointing || busy || !document.hasFocus()) return;
+      queueMicrotask(() => {
+        if (active?.host !== host || !document.hasFocus() || document.activeElement !== document.body) return;
+        if (canClose()) close();
+        else {
+          refresh('discard');
+          active.focus();
+        }
+      });
+    });
     function close() {
       if (active?.close !== close) return;
       active = null;
@@ -264,11 +299,13 @@
       preview?.(null);
       host.remove();
     }
-    active = {host,close,canClose,focus:()=>input.focus({preventScroll:true})};
+    active = {host,panel,close,canClose,focus:()=>input.focus({preventScroll:true})};
     document.addEventListener('pointerdown',outside,true);
     host.ontoggle = () => { if (!host.matches(':popover-open')) close(); };
     active.focus();
     input.setSelectionRange(original.length,original.length);
   }
-  globalThis.RefinedChatGPTNotes = Object.freeze({text,pen,Changed,update,ready,open});
+  const editing = (panel,{dirtyOnly=false}={}) =>
+    active?.host.isConnected && active.panel === panel && (!dirtyOnly || !active.canClose());
+  globalThis.RefinedChatGPTNotes = Object.freeze({text,pen,Changed,update,ready,open,editing});
 })();

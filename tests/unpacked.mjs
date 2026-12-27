@@ -83,6 +83,14 @@ export async function checkUnpacked(send,evaluate) {
   }
   const button='[data-refined-chatgpt-excerpt]';
   const count='document.querySelectorAll("[data-refined-chatgpt-copy]").length';
+  // 在启动时确认真实的扩展来源。逐站等待侧栏收起延时后，空闲的 MV3 worker 可能已休眠。
+  let worker;
+  for (let i=0;i<100 && !worker;i++) {
+    const {targetInfos}=await send('Target.getTargets');
+    worker=targetInfos.find(t=>t.url.startsWith('chrome-extension://') && t.url.endsWith('/library-worker.js'));
+    if (!worker) await wait(40);
+  }
+  assert.ok(worker,'需要支持 --load-extension 的 Chrome for Testing');
   for (const [url,site] of documents) {
     const {errorText}=await send('Page.navigate',{url});
     assert.ok(!errorText,errorText);
@@ -110,6 +118,7 @@ export async function checkUnpacked(send,evaluate) {
     await until('!!document.querySelector("[data-refined-chatgpt-note]:popover-open")');
     const draft=await outlineControls(send,settle,'[data-refined-chatgpt-note]');
     assert.ok(await draft.read('!this.querySelector(":modal") && this.activeElement===$("textarea")'));
+    assert.ok(await evaluate('document.activeElement.matches("[data-refined-chatgpt-note]") && document.activeElement.isContentEditable'));
     assert.ok(await ui.read('$(".excerpts").hidden'));
     await send('Input.insertText',{text:'MV3 个人想法'});
     await draft.click('.save');
@@ -118,13 +127,20 @@ export async function checkUnpacked(send,evaluate) {
     assert.equal(await ui.read('$(".excerpts span").textContent'),'1');
     await evaluate('getSelection().removeAllRanges()');
     await settle();
-    await ui.click('.excerpts');
+    await ui.move('.excerpts');
+    await ui.move('.write-note');
     await ui.click('.write-note');
     const editor = await outlineControls(send,settle,'[data-refined-chatgpt-note]');
+    await editor.move('textarea');
+    await wait(300);
+    assert.ok(await ui.read('!$("nav").hidden && !$(".excerpts-list").hidden && !$(".dock").hidden'));
+    const panel=await ui.read('$("nav").getBoundingClientRect().left');
+    assert.ok(await editor.read('this.host.getBoundingClientRect().right<'+panel+' && this.host.isContentEditable'));
     assert.equal(await editor.read('$("textarea").value'),'MV3 个人想法');
     await send('Input.insertText',{text:' · '+site});
     await editor.click('.save');
     await until('!document.querySelector("[data-refined-chatgpt-note]")');
+    assert.ok(await ui.read('!$("nav").hidden && !$(".excerpts-list").hidden'));
     // 真实 pushState，先保留旧 DOM，再切换正文。
     await evaluate('history.pushState(null,"",location.pathname.replace("demo-a","demo-b"))');
     await settle();
@@ -138,7 +154,13 @@ export async function checkUnpacked(send,evaluate) {
     const restored=await outlineControls(send,settle);
     assert.equal(await restored.read('$(".excerpts span").textContent'),'1');
     await restored.click('.excerpts');
-    assert.equal(await restored.read('$(".write-note span").textContent'),'MV3 个人想法 · '+site);
+    assert.equal(await restored.read('$(".note-preview span").textContent'),'MV3 个人想法 · '+site);
+    assert.ok(await restored.read(`(()=>{
+      const r=s=>$(s).getBoundingClientRect(),del=r('.remove'),write=r('.write-note');
+      return !$('.write-note').textContent && !!$('.write-note').ariaLabel &&
+        Math.abs(del.left+del.right-write.left-write.right)<1 && write.top>del.bottom &&
+        r('.note-preview').top>=r('.quote').bottom;
+    })()`));
     await restored.click('.close');
     console.log('PASS MV3 本地响应 · '+site+' 注入、脚本隔离、逐轮目录、摘记、pushState 与 replaceState');
     // 让定时保存有机会执行，随后再换 URL。最后通过独立扩展页读真实 storage.local。
@@ -210,9 +232,6 @@ export async function checkUnpacked(send,evaluate) {
     await until(count+'===3 && !!document.querySelector("[data-refined-chatgpt-outline]")');
     console.log('PASS MV3 合成入口 · '+site+' 非会话路径无控件，SPA 进入会话后免刷新挂载');
   }
-  const {targetInfos}=await send('Target.getTargets');
-  const worker=targetInfos.find(t=>t.url.startsWith('chrome-extension://') && t.url.endsWith('/library-worker.js'));
-  assert.ok(worker,'需要支持 --load-extension 的 Chrome for Testing');
   await send('Page.navigate',{url:new URL('library.html',worker.url).href});
   await until('document.querySelectorAll(".card").length===5');
   const keys=await evaluate('chrome.storage.local.getKeys()');

@@ -12,7 +12,8 @@ export async function checkNotes({send,run,settle,test,point,wait,sites,action,m
   const insert = async text => { await send('Input.insertText',{text}); await settle(); };
   const key = async (key,modifiers = 0) => {
     for (const type of ['keyDown','keyUp']) {
-      await send('Input.dispatchKeyEvent',{type,key,code:key,modifiers,windowsVirtualKeyCode:key==='Escape'?27:13});
+      await send('Input.dispatchKeyEvent',{type,key,code:key,modifiers,windowsVirtualKeyCode:{Escape:27,Tab:9,Enter:13}[key],
+        text:type==='keyDown' && key==='Enter' && !modifiers ? '\r' : ''});
     }
     await settle();
   };
@@ -22,6 +23,14 @@ export async function checkNotes({send,run,settle,test,point,wait,sites,action,m
     writeFileSync(join(process.env.NATIVE_PREVIEW,'note-'+name+'.png'),Buffer.from(data,'base64'));
   };
   const resize = width => send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
+  const aligned=`(()=>{
+    const rect=s=>$(s).getBoundingClientRect();
+    const del=rect('.remove'),write=rect('.write-note'),quote=rect('.quote');
+    const bin=rect('.remove svg'),pen=rect('.write-note svg');
+    return write.width>=24 && write.height>=24 && write.top>del.bottom && write.left>=quote.right &&
+      Math.abs(bin.left+bin.right-pen.left-pen.right)<1 && !$('.write-note').textContent &&
+      (!$('.note-preview') || rect('.note-preview').top>=Math.max(quote.bottom,write.bottom));
+  })()`;
   async function selectNote() {
     await run('text()');
     await wait(180);
@@ -110,7 +119,9 @@ export async function checkNotes({send,run,settle,test,point,wait,sites,action,m
       await sidebar.click('.excerpts');
       await sidebar.click('input');
       await insert('记录天气');
-      assert.equal(await sidebar.read('$(".write-note mark")?.textContent'),'记录天气');
+      assert.ok(await sidebar.read(aligned));
+      assert.equal(await sidebar.read('$(".write-note").ariaLabel'),'编辑想法');
+      assert.equal(await sidebar.read('$(".note-preview mark")?.textContent'),'记录天气');
       assert.equal(await sidebar.read('$(".write-note path").getAttribute("d")'),glyph.d);
       await shot(site+'-list');
       await sidebar.click('.write-note');
@@ -127,6 +138,121 @@ export async function checkNotes({send,run,settle,test,point,wait,sites,action,m
       await resize(1440);
       await send('Emulation.setEmulatedMedia',{features:[]});
     }
+  });
+  // 模拟比扩展更早注册的 Vimium 捕获监听。要让它看得见正在编辑，也要处理
+  // 它吞掉 Esc 并调用宿主 blur() 的路径。单用 Input.insertText 会绕过键盘冲突。
+  const early = await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    window.intercepted=[];
+    window.addEventListener('keydown',e=>{
+      const focus=document.activeElement;
+      if (e.key==='Escape' && focus.matches('[data-refined-chatgpt-note]')) focus.blur();
+      else if (!['f','j','k','g'].includes(e.key) || focus.isContentEditable || focus.matches('input,textarea')) return;
+      intercepted.push(e.key);
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },true)`});
+  try {
+    await test('chatgpt','提前捕获快捷键、Esc 失焦、保留草稿及退出后归还按键',async()=>{
+      const type = async letters => {
+        for (const k of letters) for (const type of ['keyDown','keyUp']) {
+          await send('Input.dispatchKeyEvent',{type,key:k,code:'Key'+k.toUpperCase(),text:type==='keyDown'?k:''});
+        }
+        await settle();
+      };
+      await selectNote();
+      const bubble=await ui(editor);
+      await type('fjkg');
+      assert.deepEqual(await run('intercepted'),[]);
+      const other=await send('Target.createTarget',{url:'about:blank'});
+      try {
+        await send('Target.activateTarget',other);
+        for (let i=0;i<20 && await run('document.hasFocus()');i++) await wait(25);
+        assert.ok(await run('!document.hasFocus()'));
+      } finally {
+        await send('Page.bringToFront');
+        await send('Target.closeTarget',other);
+      }
+      await settle();
+      assert.ok(await bubble.read(`this.activeElement===$('textarea') && this.host.isContentEditable &&
+        $('.cancel').textContent==='取消'`));
+      await key('Escape');
+      assert.ok(await bubble.read(`this.activeElement===$('textarea') && $('textarea').value==='fjkg' &&
+        $('.cancel').textContent==='放弃修改'`));
+      await key('Tab');
+      assert.ok(await bubble.read(`this.activeElement!==$('textarea') && !this.host.isContentEditable`));
+      await bubble.click('textarea');
+      await type('g');
+      await key('Enter',2);
+      assert.equal(await run('saved()[0]?.note'),'fjkgg');
+      await run('clear()');
+      const list=await ui();
+      await list.move('.excerpts');
+      await list.click('.note-preview');
+      const edit=await ui(editor);
+      await edit.move('textarea');
+      await wait(300);
+      await key('Escape');
+      assert.ok(await run(`!document.querySelector('${editor}')`));
+      assert.ok(await list.read('!$("nav").hidden && !$(".excerpts-list").hidden'));
+      await type('f');
+      assert.deepEqual(await run('intercepted'),['Escape','Escape','f']);
+    });
+  } finally {
+    await send('Page.removeScriptToEvaluateOnNewDocument',early);
+  }
+  await test('chatgpt','长摘记右侧写想法图标、悬停提示、下方预览与点击编辑',async()=>{
+    await run(`chrome.i18n.getUILanguage=()=>'en';dispatchEvent(new Event('languagechange'));
+      thread.querySelector('.passage').textContent='比较两块样地的温度时，每天在同一时间读数，并记录当天的天气、光照和风速，便于判断差异的来源。';
+      text()`);
+    await wait(180);
+    await point(action);
+    await run('clear()');
+    await settle();
+    const list=await ui();
+    await list.click('.excerpts');
+    const capture=async name=>{
+      if (!process.env.NATIVE_PREVIEW) return;
+      await wait(180);
+      const clip=await list.read(`(()=>{
+        const r=$('.excerpt').getBoundingClientRect();
+        return {x:Math.floor(r.left),y:Math.floor(r.top)-4,width:Math.ceil(r.width),height:Math.ceil(r.height)+8,scale:3};
+      })()`);
+      const {data}=await send('Page.captureScreenshot',{clip});
+      writeFileSync(join(process.env.NATIVE_PREVIEW,'note-actions-'+name+'.png'),Buffer.from(data,'base64'));
+    };
+    const tip=`getComputedStyle($('.write-note'),'::after').content`;
+    await list.move('strong');
+    assert.ok(await list.read(aligned));
+    assert.ok(await list.read(`!$('.note-preview') && $('.write-note').ariaLabel==='Add note'`));
+    assert.equal(await list.read(tip),'none');
+    await capture('empty');
+    await list.move('.write-note');
+    assert.equal(await list.read(tip),'"Add note"');
+    await capture('hover');
+    await list.click('.write-note');
+    await insert('下一次再比较阴天和晴天的读数。');
+    await (await ui(editor)).click('.save');
+    await list.move('strong');
+    assert.ok(await list.read(aligned));
+    assert.equal(await list.read(tip),'none');
+    assert.equal(await list.read('$(".note-preview").textContent'),await run('saved()[0].note'));
+    await capture('filled');
+    await list.move('.write-note');
+    assert.equal(await list.read(tip),'"Edit note"');
+    await list.click('.note-preview');
+    const bubble=await ui(editor);
+    assert.equal(await bubble.read('$("textarea").value'),'下一次再比较阴天和晴天的读数。');
+    await bubble.click('.cancel');
+    await list.click('input');
+    await list.move('strong');
+    for (let i=0;i<8 && !await list.read("this.activeElement===$('.write-note')");i++) await key('Tab');
+    assert.ok(await list.read("$('.write-note').matches(':focus-visible')"));
+    assert.equal(await list.read(tip),'"Edit note"');
+    await key('Enter');
+    assert.equal(await (await ui(editor)).read('$("textarea").value'),'下一次再比较阴天和晴天的读数。');
+    await key('Escape');
+    assert.ok(await run(`!document.querySelector('${editor}')`));
+    assert.equal(await run('saved().length'),1);
   });
   await test('claude','一级入口选笔型与颜色，随滚动上下翻转，保存一次，下一段沿用当前样式',async()=>{
     await run(`lab.nativeDemo();
@@ -245,7 +371,7 @@ export async function checkNotes({send,run,settle,test,point,wait,sites,action,m
     assert.equal(await run(mark+'?.size'),1);
     const list = await ui();
     await list.click('.excerpts');
-    assert.match(await list.read('$(".write-note span").textContent'),/想法/);
+    assert.match(await list.read('$(".note-preview span").textContent'),/想法/);
     await run('lab.visit("a")');
     await settle();
     assert.ok(await (await ui()).read('$(".excerpts").hidden'));

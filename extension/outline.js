@@ -328,18 +328,23 @@
       overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;line-height:1.7;text-align:start}
     .quote span{text-underline-offset:3px;text-decoration-skip-ink:none}
     .quote mark{box-shadow:inset 0 0 0 1px #b88b274a}
-    .excerpt .write-note{grid-column:1/-1;justify-content:start;min-width:0;justify-self:start;
-      max-width:100%;padding:4px 7px;border-radius:9px;font-size:12px;color:var(--muted);text-align:start}
-    .excerpt .write-note svg{width:17px;height:17px;flex:none}
-    .excerpt .write-note.filled{background:var(--hover);color:var(--ink);margin:1px 0 5px}
-    .write-note span{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;
+    .excerpt-actions{display:grid;gap:2px;margin-top:2px}
+    .write-note{position:relative}
+    .write-note:is(:hover,:focus-visible)::after{content:attr(aria-label);position:absolute;right:calc(100% + 4px);
+      top:50%;transform:translateY(-50%);pointer-events:none;white-space:nowrap;font-size:12px;
+      padding:4px 8px;border-radius:7px;background:var(--ink);color:var(--bg)}
+    .note-preview{grid-column:1/-1;justify-content:start;min-width:0;justify-self:start;
+      max-width:100%;padding:4px 7px;border-radius:9px;font-size:12px;text-align:start;
+      background:var(--hover);margin:1px 0 5px}
+    .note-preview span{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;
       -webkit-box-orient:vertical;overflow:hidden;white-space:pre-line;line-height:1.55}
-    .ink-edit,.remove{color:var(--muted);margin-top:2px;min-width:30px}
+    .ink-edit,.excerpt-actions button{color:var(--muted);min-width:30px}
+    .ink-edit{margin-top:2px}
     .ink-edit svg{width:18px;height:18px}
     .ink-edit[aria-expanded=true]{background:var(--active);color:var(--ink)}
     .excerpt .ink-tools{grid-column:1/-1;margin:2px 0 5px;--size:clamp(24px,8.6cqw,26px)}
     @container (max-width:202px){
-      .excerpt{gap:0;padding-inline-start:8px}.ink-edit,.remove{min-width:24px}.excerpts-list{padding-inline:6px}
+      .excerpt{gap:0;padding-inline-start:8px}.ink-edit,.excerpt-actions button{min-width:24px}.excerpts-list{padding-inline:6px}
     }
     ${ink.css}
     .remove svg{width:15px;height:15px}
@@ -1317,7 +1322,8 @@
         if (edit) ink.decorate(entry,edit,text);
         renderExcerpt(text,entry.text,hit,query);
       }
-      const remove = button(row,'remove',async () => {
+      const actions = element('div',row,'excerpt-actions');
+      const remove = button(actions,'remove',async () => {
         if (!remove.classList.contains('confirm')) {
           remove.classList.add('confirm');
           remove.replaceChildren();
@@ -1337,15 +1343,17 @@
         } catch (error) { excerptFailed(error,'excerptDeleteError'); }
       },'remove');
       describe(remove,annotation ? 'noteRemoveBoth' : 'removeExcerpt');
-      const write = button(row,'write-note',() => excerpts.editNote(entry,null,write),'writeNote');
+      const write = button(actions,'write-note',() => excerpts.editNote(entry,null,write,panel),'writeNote');
       write.setAttribute('aria-haspopup','dialog');
-      describe(write,annotation ? 'editNote' : 'writeNote');
+      write.setAttribute('aria-label',t(annotation ? 'editNote' : 'writeNote'));
       if (annotation) {
-        write.classList.add('filled');
-        const preview = element('span',write);
+        const openNote = button(row,'note-preview',() => excerpts.editNote(entry,null,openNote,panel));
+        openNote.title = t('editNote');
+        openNote.setAttribute('aria-haspopup','dialog');
+        const preview = element('span',openNote);
         preview.dir = 'auto';
         renderExcerpt(preview,annotation,noteHit,query,86);
-      } else write.append(t('writeNote'));
+      }
       if (editing === entry.uid) showEditor(row,entry,edit);
     }
     if (!excerptsList.querySelector('.ink-tools')) editing = null;
@@ -1425,20 +1433,20 @@
   // 仅鼠标经过目录按钮时预览。保留页面输入焦点，拖选和触摸仍沿用原来的操作。
   // 只响应真实移动，避免按 Escape 后入口重新落在静止指针下又弹出。
   for (const trigger of [open,saved]) trigger.addEventListener('pointermove', e => {
-    if (!e.isTrusted || e.pointerType !== 'mouse' || e.buttons) return;
+    if (!e.isTrusted || e.pointerType !== 'mouse' || e.buttons || notes.editing(panel)) return;
     if (panel.hidden || (!pinned && !scanning && !panel.matches(':focus-within') && viewingExcerpts !== (trigger === saved))) {
       expand(true, false, trigger === saved);
     }
   });
   host.addEventListener('pointerenter', () => clearTimeout(closeTimer));
   host.addEventListener('pointerleave', () => {
-    if (panel.hidden || dock.hidden || pinned || drag) return;
+    if (panel.hidden || dock.hidden || pinned || drag || notes.editing(panel)) return;
     closeTimer = setTimeout(() => {
-      if (!panel.matches(':focus-within') && !pinned && !scanning && !seeking && !drag) expand(false, false);
+      if (!panel.matches(':focus-within') && !pinned && !scanning && !seeking && !drag && !notes.editing(panel)) expand(false, false);
     }, 200);
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !e.isComposing && !panel.hidden && !dock.hidden && !pinned) expand(false, false);
+    if (e.key === 'Escape' && !e.isComposing && !panel.hidden && !dock.hidden && !pinned && !notes.editing(panel)) expand(false, false);
   },{signal});
 
   function select(index) {
@@ -1897,7 +1905,8 @@
     }, {capture:true,signal});
   }
   document.addEventListener('pointerdown', e => {
-    if (!panel.hidden && !pinned && e.target !== host && !e.target.hasAttribute?.('data-refined-chatgpt-note')) expand(false, false);
+    if (!panel.hidden && !pinned && e.target !== host && !e.target.hasAttribute?.('data-refined-chatgpt-note') &&
+        !notes.editing(panel,{dirtyOnly:true})) expand(false, false);
   }, {capture:true,signal});
   window.addEventListener('scroll', e => {
     if (!items.length || frame) return;

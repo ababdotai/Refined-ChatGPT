@@ -3,16 +3,16 @@
   'use strict';
   let active;
   globalThis.RefinedChatGPTSearch = (host, input, onKey, onInput) => {
-    // 气泡内是原生多行输入框，不将整个气泡变为可编辑区域。
-    const markHost = !host.hasAttribute('data-refined-chatgpt-note');
     input.addEventListener('focus', () => {
-      // 闭合的 Shadow DOM 对外只露出宿主。让更早运行的快捷键扩展也能识别编辑状态。
-      if (markHost) host.setAttribute('contenteditable', 'plaintext-only');
+      // 闭合的 Shadow DOM 对外只露出宿主。即使 Vimium 先收到按键，也能识别搜索框和笔记的输入状态。
+      host.setAttribute('contenteditable', 'plaintext-only');
       active = {host, input, onKey, onInput, composing:false};
     });
     input.addEventListener('blur', () => {
-      active = null;
-      if (markHost) host.removeAttribute('contenteditable');
+      // 切换标签页也会收到 blur。此时撤销宿主的可编辑状态会连带清空浏览器保留的焦点。
+      if (!document.hasFocus() && input.getRootNode().activeElement === input) return;
+      if (active?.input === input) active = null;
+      host.removeAttribute('contenteditable');
     });
   };
 
