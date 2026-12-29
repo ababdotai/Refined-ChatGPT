@@ -1,6 +1,7 @@
 // Node 内置模块 + 本机 Chrome。用匿名管道驱动合成页，禁用扩展，不连接已有浏览器。
 import {spawn} from 'node:child_process';
-import {mkdtempSync, rmSync, readFileSync, writeFileSync} from 'node:fs';
+import {mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
+import {rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {strict as assert} from 'node:assert';
@@ -60,12 +61,19 @@ const unpacked = process.argv.includes('--mv3');
 const nativeOnly = process.argv.includes('--native');
 const notesOnly = process.argv.includes('--notes');
 const chatgptOnly = process.argv.includes('--chatgpt');
+const suite = process.argv.find(arg => arg.startsWith('--suite='))?.slice(8);
+const edgeSuites = ['interactions','loading','transitions','edges'];
+if (suite !== undefined) {
+  assert.ok(['pages','platforms',...edgeSuites].includes(suite), 'Unknown suite: '+suite);
+  assert.equal(process.argv.length,3,'Use --suite independently of other test filters');
+}
 const extension = fileURLToPath(new URL('../extension',import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'refined-chatgpt-'));
 const browser = spawn(process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   ['--headless=new', '--remote-debugging-pipe', '--user-data-dir=' + dir,
     ...(unpacked ? ['--disable-extensions-except='+extension,'--load-extension='+extension] : ['--disable-extensions']),
     '--no-proxy-server','--disable-background-networking', '--disable-component-update',
+    '--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows',
     '--disable-sync', '--no-first-run', '--no-default-browser-check', '--use-mock-keychain',
     '--host-resolver-rules=MAP * ~NOTFOUND', 'about:blank'],
   {stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe']});
@@ -156,22 +164,27 @@ try {
   await send('Runtime.enable');
   await send('Network.enable');
   if (unpacked) await checkUnpacked(send,evaluate);
-  else {
+  else if (suite) {
+    if (suite === 'platforms') await checkPlatforms(send,evaluate,dir);
+    else if (suite === 'pages') await checkExisting();
+    else await checkEdges(send,evaluate,mkdtempSync(join(dir,'edges-')),{suite});
+  } else {
     if (!notesOnly && !nativeOnly && !chatgptOnly && !process.argv.includes('--edges')) await checkPlatforms(send,evaluate,dir);
     await checkEdges(send,evaluate,mkdtempSync(join(dir,'edges-')),{nativeOnly,notesOnly,chatgptOnly});
     if (notesOnly) await checkLibrary(send,evaluate,dir);
   }
   assert.deepEqual(unexpected, []);
-  if (!unpacked && !nativeOnly && !notesOnly && !process.argv.includes('--platforms') && !process.argv.includes('--edges')) await checkExisting();
+  if (!suite && !unpacked && !nativeOnly && !notesOnly && !process.argv.includes('--platforms') && !process.argv.includes('--edges')) await checkExisting();
 } finally {
   if (browser.pid && browser.exitCode === null && browser.signalCode === null) {
     const closed = once(browser, 'exit');
-    browser.kill();
+    // Ask Chrome to finish writing its profile before removing the temporary directory.
+    await send('Browser.close',{},null).catch(() => browser.kill());
     await closed;
   }
   // Chrome 退出后，子进程继承的管道仍可能让 Node 等待。只释放本次启动的本地端点。
   for (const pipe of browser.stdio) pipe?.destroy();
-  rmSync(dir, {recursive: true, force: true, maxRetries: 3, retryDelay: 150});
+  await rm(dir, {recursive:true,force:true,maxRetries:5,retryDelay:200});
 }
 
 async function checkExisting() {

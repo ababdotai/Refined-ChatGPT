@@ -385,7 +385,8 @@
       .show-excerpts .search input{height:33px}
       .show-excerpts .clear{min-width:26px}
       .library{padding-block:8px}
-      .excerpts-list{padding:0 6px 5px}
+      /* 为非悬浮滚动条留出宽度，保持窄栏摘记正文的可读空间。 */
+      .excerpts-list{padding:0 4px 5px}
       .chapter+.chapter{padding-top:3px;margin-top:3px}
       .chapter-title{padding:4px;gap:5px;min-height:28px}
       .chapter-title .number{padding:0 4px;border-radius:6px}
@@ -398,7 +399,6 @@
       .note-preview span{line-height:1.45}
     }
     @container (max-width:245px){
-      .excerpts-list{padding-inline:4px}
       .chapter-title{padding-inline:2px;gap:4px}
       .chapter-title .label{-webkit-line-clamp:1}
       .excerpt{padding-inline-start:3px}

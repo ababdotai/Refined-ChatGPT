@@ -66,7 +66,7 @@ export async function checkLoading({send,run,settle,wait,test,point,keys,page,ac
     assert.fail('等待超时 '+expr);
   }
   async function open(phase) {
-    const url=page+'?site=claude&variant=single&phase='+phase;
+    const url=page+'?site=claude&variant=single&edge=loading&phase='+phase;
     await send('Page.navigate',{url});
     await until('location.href==='+JSON.stringify(url)+' && document.readyState==="complete" && '+copies+'===1 && '+outline);
     await settle();
@@ -87,7 +87,7 @@ export async function checkLoading({send,run,settle,wait,test,point,keys,page,ac
       assert.equal(rows[0].chapter.reply,undefined);
     } else assert.ok(rows[0].uid && rows[0].chapter.reply);
     assert.equal(await run(highlighted),1);
-    const time=await run('sessionStorage.keepForReload="yes";performance.timeOrigin');
+    const time=await run('performance.timeOrigin');
     await send('Page.reload',{ignoreCache:true});
     await until('performance.timeOrigin!=='+time+' && document.readyState==="complete" && !!globalThis.lab?.finish && '+
       (phase==='css-whole'?'true':outline));

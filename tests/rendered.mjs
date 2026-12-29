@@ -145,7 +145,7 @@ export async function checkRenderedReplies({send,run,settle,wait,test,point,keys
     assert.equal(await (await outlineControls(send,settle)).read('rows.length'),1);
   }
   for (const site of ['kimi','deepseek','claude']) {
-    const url=page+'?site='+site+'&variant=single';
+    const url=page+'?site='+site+'&variant=single&edge=rendered';
     const records='lab.state()["'+keys(site)+'demo-a"]';
     const select=async()=>{
       await run('getSelection().selectAllChildren(document.querySelector(".passage"))');
@@ -167,7 +167,7 @@ export async function checkRenderedReplies({send,run,settle,wait,test,point,keys
       return rows[0];
     }
     async function reload() {
-      const old=await run('sessionStorage.keepForReload="yes"; performance.timeOrigin');
+      const old=await run('performance.timeOrigin');
       await send('Page.reload',{ignoreCache:true});
       await ready(url,old);
       assert.equal(await run('performance.getEntriesByType("navigation")[0].type'),'reload');

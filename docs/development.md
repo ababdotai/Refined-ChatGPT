@@ -180,6 +180,8 @@ node tests/run.mjs
 
 更新 `extension/manifest.json` 的版本号和两份 README 的下载链接。可在 `docs/releases/vX.Y.Z.md` 写中英文发布说明，缺省时由 GitHub 自动生成。提交后推送到 `main`，版本清单或工作流有改动时，[Release extension](../.github/workflows/release.yml) 会先跑语法检查和离线 Chrome 回归。
 
+Actions 在 Ubuntu 上并行运行六组测试。可用 `node tests/run.mjs --suite=edges` 单独复现一组，用例组包括 `pages`、`platforms`、`interactions`、`edges`、`loading` 和 `transitions`。在 Linux 上请安装中文字体（如 `fonts-noto-cjk`），并设置环境变量 `CHROME` 指向 Chrome 可执行文件。
+
 确认待发布提交和检查结果后，从该提交推送一个新标签。
 
 ```sh

@@ -9,16 +9,10 @@ import {checkNotes} from './notes.mjs';
 import {checkMixed} from './mixed-selection.mjs';
 import {checkLoading} from './loading.mjs';
 
-export async function checkEdges(send,run,dir,{nativeOnly,notesOnly,chatgptOnly} = {}) {
+export async function checkEdges(send,run,dir,{nativeOnly,notesOnly,chatgptOnly,suite} = {}) {
   const page=prepareLab(dir);
   await send('Page.enable');
   let sequence=0;
-  const {identifier}=await send('Page.addScriptToEvaluateOnNewDocument',{
-    source:`if (location.pathname.endsWith("/platforms.html")) {
-      if (!sessionStorage.keepForReload) sessionStorage.removeItem("labStore");
-      sessionStorage.removeItem("keepForReload");
-    }`
-  });
   const wait=ms=>new Promise(r=>setTimeout(r,ms));
   const settle=()=>run('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true)))))');
   const errors=[];
@@ -90,17 +84,20 @@ export async function checkEdges(send,run,dir,{nativeOnly,notesOnly,chatgptOnly}
     await point(bookmark);
     assert.equal(await run('saved()[0]?.kind'),'table');
   }
-  await checkMixed({send,run,settle,test,point,wait});
-  await checkNotes({send,run,settle,test,point,wait,sites,action,mark,keys,chatgptOnly});
-  if (!notesOnly && !chatgptOnly) await checkNative({send,run,settle,test,point,wait});
-  if (nativeOnly || notesOnly || chatgptOnly) {
-    await send('Page.removeScriptToEvaluateOnNewDocument',{identifier});
+  if (!suite || suite==='interactions') {
+    await checkMixed({send,run,settle,test,point,wait});
+    await checkNotes({send,run,settle,test,point,wait,sites,action,mark,keys,chatgptOnly});
+    if (!notesOnly && !chatgptOnly) await checkNative({send,run,settle,test,point,wait});
+  }
+  if (!nativeOnly && !notesOnly && !chatgptOnly) {
+    if (!suite || suite==='loading') await checkLoading({send,run,settle,wait,test,point,keys,page,action,copies,mark});
+    if (!suite || suite==='edges') await checkRenderedReplies({send,run,settle,wait,test,point,keys,page,action,copies,mark});
+    if (!suite || suite==='transitions') await checkTransitions({send,run,settle,wait,test,point,keys,sites,action,bookmark,copies,mark});
+  }
+  if (nativeOnly || notesOnly || chatgptOnly || (suite && suite!=='edges')) {
     assert.equal(errors.length,0,errors.join('\n'));
     return;
   }
-  await checkLoading({send,run,settle,wait,test,point,keys,page,action,copies,mark});
-  await checkRenderedReplies({send,run,settle,wait,test,point,keys,page,action,copies,mark});
-  await checkTransitions({send,run,settle,wait,test,point,keys,sites,action,bookmark,copies,mark});
   for (const site of sites) {
     for (const order of ['先换回答','先换地址','重建节点']) await test(site,'会话共用「继续」，提问先到 · '+order,async()=>{
       const prefix=keys(site).replace('excerpts','outline');
@@ -583,6 +580,5 @@ export async function checkEdges(send,run,dir,{nativeOnly,notesOnly,chatgptOnly}
     assert.equal(await run(copies),3);
     assert.ok(await run('reply.nextElementSibling?.matches("[data-refined-chatgpt-copy]")'));
   });
-  await send('Page.removeScriptToEvaluateOnNewDocument',{identifier});
   assert.equal(errors.length,0,errors.join('\n'));
 }

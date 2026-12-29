@@ -2,6 +2,11 @@
 (() => {
   'use strict';
   if (location.protocol !== 'file:') throw Error('仅限离线测试');
+  // 边界用例切换场景时清空模拟库，真实重载则保留摘记和目录缓存。
+  if (new URLSearchParams(location.search).has('edge') &&
+      performance.getEntriesByType('navigation')[0]?.type !== 'reload') {
+    sessionStorage.removeItem('labStore');
+  }
   const listeners = new Set(), receivers = new Set();
   const reads = [], copies = [];
   const state = () => JSON.parse(sessionStorage.labStore || '{}');
