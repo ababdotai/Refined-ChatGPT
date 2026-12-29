@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {outlineControls} from './outline.mjs';
 
 const editor = '[data-refined-chatgpt-note]';
+const previews = '[data-refined-chatgpt-note-previews]';
 const write = '[data-refined-chatgpt-write-note]';
 const palette = '[data-refined-chatgpt-palette]';
 const guard = '[data-refined-chatgpt-save-guard]';
@@ -44,6 +45,132 @@ export async function checkNotes({send,run,settle,test,point,wait,sites,action,m
     await point(action,false);
     return ui(palette);
   }
+  await test('chatgpt','原文旁直接读笔记，悬停展开、点击编辑，滚动和重挂后仍跟随原句',async()=>{
+    await run('lab.nativeDemo()');
+    const original = await run('thread.querySelector(".passage").parentElement.innerHTML');
+    await selectNote();
+    const value = '先核对仪器的时钟。\n把两组读数换算到同一个时间点，再比较温差。';
+    await insert(value);
+    await (await ui(editor)).click('.save');
+    assert.ok(await run(`!!document.querySelector('${previews}')`),'保存后正文缺少笔记浮签');
+    const layer = await ui(previews);
+    const visible = `$("button")?.getBoundingClientRect().width>0`;
+    const aligned = `(()=>{
+      const r=$("button").getBoundingClientRect(),line=document.createRange();
+      line.selectNodeContents(document.querySelector(".passage").parentElement);
+      const p=line.getBoundingClientRect();
+      return r.left>p.right && r.right<innerWidth && Math.abs(r.top+r.bottom-p.top-p.bottom)<3;
+    })()`;
+    assert.ok(await layer.read(aligned));
+    assert.equal(await layer.read('$("button span").textContent'),value);
+    assert.equal(await layer.read('$("button svg path").getAttribute("d")'),await run('RefinedChatGPTNotes.pen'));
+    assert.ok(await run(`!document.body.innerText.includes("先核对仪器") && !document.querySelector('${previews}').shadowRoot`));
+    assert.equal(await run('thread.querySelector(".passage").parentElement.innerHTML'),original);
+    await shot('inline');
+    await point('.passage',false);
+    assert.ok(await layer.read('$("button span").offsetHeight>30'));
+    await shot('expanded');
+    await layer.click('button');
+    const edit = await ui(editor);
+    assert.equal(await edit.read('$("textarea").value'),value);
+    await insert(' 更新');
+    await edit.click('.save');
+    assert.equal(await layer.read('$("button span").textContent'),value+' 更新');
+    await run('main.scrollTop=510');
+    await settle();
+    assert.ok(!await layer.read(visible));
+    await run('main.scrollTop=0;lab.render();lab.nativeDemo()');
+    await settle();
+    const back=await ui(previews);
+    assert.ok(await back.read(aligned));
+    assert.equal(await back.read('this.querySelectorAll("button").length'),1);
+    await run('thread.querySelector(".question").style.height="110px"');
+    await settle();
+    await settle();
+    assert.ok(await back.read(aligned),'前文变高后浮签应跟随原句');
+    await run('lab.visit("b")');
+    await settle();
+    assert.ok(await run(`!document.querySelector('${previews}')`));
+  });
+  await test('chatgpt','同一行的笔记彼此避让，整表笔记不挡书签，重绘时不会错绑',async()=>{
+    await run('lab.nativeDemo()');
+    await point('table',false);
+    await point('[data-figure-kind=table]');
+    const [table] = await run('saved()');
+    assert.equal(table?.kind,'table');
+    assert.ok(await run(`!document.querySelector('${previews}')`));
+    await run(`const source=thread.querySelector(".passage"), saveRows=rows=>lab.local.set({'excerpts:v1:demo-a':rows});
+      const row={...saved()[0],note:"对照两地读数"};
+      const first={uid:"a",id:"a1",text:"每天八点",answer:true,offset:4,top:180,note:"当地时间",color:"yellow"};
+      const last={...first,uid:"b",text:"同时读数",offset:8,note:"两人同步",color:"purple"};
+      saveRows([row,first,last])`);
+    await settle();
+    const layer = await ui(previews);
+    await shot('multiple');
+    const separate=`(()=>{
+      const boxes=[...this.querySelectorAll("button")].map(el=>el.getBoundingClientRect());
+      boxes.push(document.querySelector('[data-figure-kind=table]').getBoundingClientRect());
+      return boxes.length===4 && boxes.every((a,i)=>a.width && a.left>=0 && a.right<=innerWidth &&
+        boxes.slice(i+1).every(b=>a.right<=b.left || a.left>=b.right || a.top>=b.bottom || a.bottom<=b.top));
+    })()`;
+    assert.ok(await layer.read(separate));
+    await layer.click('button:first-of-type');
+    const bubble = await ui(editor);
+    assert.equal(await bubble.read('$("textarea").value'),'对照两地读数');
+    await bubble.click('.cancel');
+    await run('source.textContent="已替换的内容"');
+    await settle();
+    assert.deepEqual(await layer.read('[...this.querySelectorAll("button")].map(b=>b.textContent)'),['对照两地读数']);
+    await run('thread.querySelector("table").remove()');
+    await settle();
+    assert.ok(await run(`!document.querySelector('${previews}')`));
+    assert.equal(await run('saved().length'),3);
+  });
+  await test('chatgpt','短笔记直接显示，正文压窄后仍可用键盘阅读和编辑长笔记',async()=>{
+    try {
+      await run(`lab.nativeDemo();
+        const p=thread.querySelector(".passage").parentElement;
+        p.previousElementSibling.textContent="如何比较两组读数？";
+        p.previousElementSibling.style.marginBottom="18px";
+        const sample="林缘和草地的平均气温相差多少？";
+        p.innerHTML='<span class="passage">'+sample+'</span>';
+        const showNote=note=>lab.local.set({'excerpts:v1:demo-a':[
+          {uid:"one",text:sample,id:"a1",answer:true,top:150,offset:sample.length,note}
+        ]});
+        showNote("再对照当天的天气。")`);
+      await settle();
+      const layer=await ui(previews);
+      await layer.move(null);
+      assert.ok(await layer.read('$("span").offsetWidth>0 && $("span").scrollWidth<=$("span").clientWidth'));
+      if (process.env.NATIVE_PREVIEW) {
+        const clip=await layer.read(`(()=>{
+          const h=document.querySelector('.reply h2').getBoundingClientRect(),n=$('.paper').getBoundingClientRect();
+          return {x:h.left-18,y:h.top-16,width:n.right-h.left+38,height:n.bottom-h.top+30,scale:2};
+        })()`);
+        const {data}=await send('Page.captureScreenshot',{clip});
+        writeFileSync(join(process.env.NATIVE_PREVIEW,'note-example.png'),Buffer.from(data,'base64'));
+      }
+      await resize(360);
+      await run('showNote("键盘操作与长文本".repeat(90))');
+      await settle();
+      const narrow=await ui(previews);
+      await key('Tab');
+      await narrow.read('($("button").focus(),true)');
+      assert.ok(await narrow.read(`(()=>{
+        const r=$(".paper").getBoundingClientRect();
+        return $("button").matches(":focus-visible") && r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight &&
+          r.top>=0 && $("span").scrollHeight>$("span").clientHeight && $("span").clientHeight>0;
+      })()`));
+      await shot('keyboard');
+      await key('PageDown');
+      assert.ok(await narrow.read('$("span").scrollTop>0'));
+      await key('Escape');
+      assert.ok(await narrow.read('!$("[data-open]")'));
+      await key('Enter');
+      assert.equal(await (await ui(editor)).read('$("textarea").value'),'键盘操作与长文本'.repeat(90));
+      await key('Escape');
+    } finally { await resize(1440); }
+  });
   await test('chatgpt','摘记排序、组合筛选、窄栏和跨对话重置',async()=>{
     const first = '先统一观测时间，再比较不同样地的气温。每天在同一时间读数，并记录当天的天气、光照和风速。';
     const row = (text,chapter,top,extra={}) => ({uid:text,text,chapter:{id:'q'+chapter,top:chapter*500},
@@ -186,6 +313,23 @@ export async function checkNotes({send,run,settle,test,point,wait,sites,action,m
       assert.equal(saved.text,'每天八点同时读数');
       assert.ok(saved.uid && saved.createdAt && !saved.thought);
       assert.equal(await run(mark+'?.size'),1);
+      const layer = await ui(previews);
+      await layer.move(null);
+      assert.equal(await layer.read('$("button span").textContent'),value);
+      assert.ok(await layer.read(`(()=>{
+        const r=$('.paper').getBoundingClientRect(), line=document.createRange();
+        line.selectNodeContents(document.querySelector('.passage').parentElement);
+        return [...line.getClientRects()].every(p=>r.bottom<=p.top || r.top>=p.bottom || r.left>=p.right || r.right<=p.left);
+      })()`),'浮签不能盖住同一段尚未摘记的文字');
+      await shot(site+'-preview');
+      await layer.move('button');
+      await shot(site+'-full');
+      assert.ok(await layer.read(`(()=>{
+        const r=$('.paper').getBoundingClientRect();
+        return r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight &&
+          $('span').offsetHeight>30 && $('span').scrollWidth<=$('span').clientWidth+1;
+      })()`));
+      await layer.move(null);
       // nativeDemo 在代码块上方加了可见的语言标签。重建同一回答时也要保留它。
       await run('clear();lab.render();lab.nativeDemo()');
       await settle();
@@ -218,6 +362,7 @@ export async function checkNotes({send,run,settle,test,point,wait,sites,action,m
       const {note,...original} = saved;
       assert.deepEqual(await run('saved()'),[original]);
       assert.equal(await run(mark+'?.size'),1);
+      assert.ok(await run(`!document.querySelector('${previews}')`));
     } finally {
       await resize(1440);
       await send('Emulation.setEmulatedMedia',{features:[]});

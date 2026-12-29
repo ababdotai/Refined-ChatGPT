@@ -250,8 +250,9 @@
   globalThis.RefinedChatGPTExcerpts = function({turnInfo,scrollParent,origin,chapterFor,singleTurn,sourceInfo,changed,painted,icon,threadNodes,inThread,scope,signal}) {
     const initialPath=sites.session();
     const selection = () => readSelection(inThread);
+    const previews = globalThis.RefinedChatGPTNotePreviews({icon,scrollParent,editNote,signal});
     const figures = globalThis.RefinedChatGPTFigures({identity,scrollParent,origin,chapterFor,icon,current:()=>session,write,remove,
-      threadNodes,scope,signal});
+      threadNodes,scope,signal,showNotes:previews.blocks});
     let session, action, caption, arrow, menuUid, palette, paletteBar, timer, feedbackTimer, hideTimer, selecting = false;
     let tracked, menuFrame, failure, pendingPath, menuShell;
     let noteAction, noteCaption, tray, removeDraft;
@@ -559,13 +560,13 @@
       }
     }
     // 聚焦输入框会折叠原生选区。打开前只取定位快照，点保存时才新建或更新。
-    function editNote(saved,passage,anchor,panel) {
+    function editNote(saved,{passage,anchor,panel,source}) {
       const current = session;
       if (!current || current.path !== sites.session()) return;
       if (!notes.ready()) return;
       const range = passage && tracked.range.cloneRange();
       const gaps = tracked?.gaps;
-      const root = tracked?.root;
+      const root = passage ? tracked.root : source;
       const row = saved || {...passage,...ink.styleOf(current.ink)};
       dismiss();
       if (range) getSelection().removeAllRanges();
@@ -594,7 +595,7 @@
       },{notice:current.key ? null : incognito || sites.isPrivate() ? 'notePrivate' :
           storage ? 'noteUnconfirmed' : 'noteNoStorage',
         anchor:range || anchor,panel,preview:saved ? null : preview,
-        bounds:range && (()=>root.isConnected && viewport(scrollParent(root),root))});
+        bounds:root && (()=>root.isConnected && viewport(scrollParent(root),root))});
     }
     function hidePalette() {
       clearTimeout(hideTimer);
@@ -737,7 +738,7 @@
         if (!event.isTrusted || event.currentTarget !== noteAction) return;
         const current = selection();
         if (!current || current.root !== tracked?.root || current.text !== tracked.text) return dismiss();
-        editNote(selectedExcerpt(current),selectedRow(current));
+        editNote(selectedExcerpt(current),{passage:selectedRow(current)});
       });
       action.setAttribute('aria-expanded','false');
       clearTimeout(feedbackTimer);
@@ -1065,6 +1066,7 @@
         const name = 'refined-chatgpt-excerpt-'+line+'-'+color;
         active.push(addMark(name,match.range,match.gaps));
       }
+      previews.passages(found);
       if (flashing) {
         const match = found.get(flashing);
         if (match) removeFlash.replace(match.range,match.gaps);

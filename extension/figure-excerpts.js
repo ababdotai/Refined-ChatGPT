@@ -209,7 +209,7 @@
     return nearest;
   }
 
-  globalThis.RefinedChatGPTFigures = function({identity,scrollParent,origin,chapterFor,icon,current,write,remove,threadNodes,scope,signal}) {
+  globalThis.RefinedChatGPTFigures = function({identity,scrollParent,origin,chapterFor,icon,current,write,remove,threadNodes,scope,signal,showNotes}) {
     const mounted = new Map();
     function position({root,node,kind}) {
       const container = scrollParent(root);
@@ -334,7 +334,8 @@
     function refresh() {
       const rows = current()?.rows.filter(row => row.kind) || [];
       const items = figures(threadNodes,rows.length ? position : null,new Set(rows.map(row => row.kind)),rows);
-      const marked = new Set(rows.map(row => match(row,items)));
+      const marked = new Map(rows.map(row => [match(row,items),row]));
+      const annotated = new Map();
       const seen = new Set();
       for (const item of items) {
         if (item.pending) continue;
@@ -342,8 +343,9 @@
         seen.add(node);
         const button = mounted.get(node) || control(node);
         mounted.set(node,button);
-        const saved = marked.has(item);
-        button.ariaPressed = String(saved);
+        const saved = marked.get(item);
+        if (saved?.note) annotated.set(saved,item);
+        button.ariaPressed = String(!!saved);
         button.dataset.figureKind = kind;
         button.ariaLabel = t(saved ? 'removeBlock' : 'saveBlock',t(kind+'Label').toLowerCase());
         let before = item.block ? blocks.toolbar(item) : nativeButton(panel,kind);
@@ -366,6 +368,7 @@
           if (after.nextElementSibling !== button) after.after(button);
         }
       }
+      showNotes(annotated);
       for (const [node,button] of mounted) if (!seen.has(node)) {
         node.removeAttribute('data-refined-figure-anchor');
         button.remove();

@@ -4,6 +4,8 @@ import {outlineControls} from './outline.mjs';
 
 // 只访问本地合成页。刷新时重建隔离环境，用测试页的 sessionStorage 模拟跨刷新保留的扩展存储。
 export async function checkCache(send, evaluate) {
+  // 单跑 --suite=pages 时不会经过 edges。让测试驱动收到保留草稿后的离页确认事件。
+  await send('Page.enable');
   const url = new URL('./turns.html', import.meta.url).href;
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const settle = () => evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
@@ -81,7 +83,7 @@ export async function checkCache(send, evaluate) {
     `);
     const css = readFileSync(new URL('../extension/excerpts.css',import.meta.url),'utf8');
     await run('document.head.appendChild(document.createElement("style")).textContent='+JSON.stringify(css));
-    for (const file of ['search-input.js','platforms.js','context.js','i18n.js','raster.js','convert.js','message-roots.js','outline-cache.js','excerpt-style.js','save-guard.js','excerpt-notes.js','block-excerpts.js','figure-excerpts.js','excerpts.js','outline.js']) {
+    for (const file of ['search-input.js','platforms.js','context.js','i18n.js','raster.js','convert.js','message-roots.js','outline-cache.js','excerpt-style.js','save-guard.js','excerpt-notes.js','note-previews.js','block-excerpts.js','figure-excerpts.js','excerpts.js','outline.js']) {
       const code = readFileSync(new URL('../extension/'+file,import.meta.url),'utf8');
       await run('((location)=>{'+code+'\n})(route)');
     }

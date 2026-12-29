@@ -422,6 +422,23 @@ export async function checkSplit(send,evaluate,language,manifest) {
   assert.deepEqual(await markPanes(),['main','side']);
   console.log('PASS 主栏和侧聊在同键轮次保存同色摘记，标记共存、分栏展示、回跳原文');
 
+  await run(`const sideKey="excerpts:v1:side:"+sideId, originalSide=store[sideKey];
+    chrome.storage.local.set({[sideKey]:[{...originalSide[0],note:"只在侧聊出现"}]})`);
+  const sideNotes = await outlineControls(send,settle,'[data-refined-chatgpt-note-previews]');
+  const insideSide = `(()=>{
+    const p=rect($("button")),area=rect(side);
+    return $("span").textContent==="只在侧聊出现" && p.width>0 && p.left>=area.left && p.right<=area.right &&
+      p.top>=area.top && p.bottom<=area.bottom;
+  })()`;
+  assert.ok(await sideNotes.read(insideSide));
+  await run('wrapper.style.width="300px"');
+  assert.ok(await sideNotes.read(insideSide));
+  await run('side.scrollTop=side.scrollHeight');
+  assert.ok(await sideNotes.read('$("button").hidden'));
+  await run('side.scrollTop=0;wrapper.style.width="52%";chrome.storage.local.set({[sideKey]:originalSide})');
+  assert.ok(await evaluate('!document.querySelector("[data-refined-chatgpt-note-previews]")'));
+  console.log('PASS 侧聊笔记浮签随分栏宽度、滚动与删除更新');
+
   await run(`
     const sideChart=document.createElement('div');
     sideChart.dataset.chatgptMermaidPreview='';

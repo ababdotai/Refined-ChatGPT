@@ -85,7 +85,7 @@ Click the **A** beside an excerpt to change its style. [Select the same passage 
 One slow visit pushed the average page load time up to 1.78 seconds. Was it on a mobile network? Save the question with the numbers so you know what to check next.
 
 1. Select text in a prompt or reply and click **Add note** beside **Save excerpt**. Type in the small popover next to the selection.
-2. Click **Save** or press `⌘ Enter` or `Ctrl Enter`. This saves your note and the passage together, using your current marking style and color.
+2. Click **Save** or press `⌘ Enter` or `Ctrl Enter`. Your note appears beside the marked passage. If space is tight, only the note icon appears. Hover over the passage or the icon to read the full note. Click the note to edit it.
 3. Search for **mobile network** in the **Excerpts** panel. Click the note below the passage to edit it, or click the passage to jump back to the original. If you forget which chat it came from, search the **Excerpt library** across all five sites.
 
 <img src="docs/screenshots/gemini-notes-en.png" width="100%" alt="The Gemini example shows Add note beside Save excerpt and Ask Gemini. The right panel shows a note about mobile networks beneath the highlighted sentence.">

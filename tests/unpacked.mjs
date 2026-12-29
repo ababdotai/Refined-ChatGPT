@@ -83,6 +83,7 @@ export async function checkUnpacked(send,evaluate) {
     throw Error('MV3 夹具未就绪 '+expr);
   }
   const button='[data-refined-chatgpt-excerpt]';
+  const previews='[data-refined-chatgpt-note-previews]';
   const count='document.querySelectorAll("[data-refined-chatgpt-copy]").length';
   // 在启动时确认真实的扩展来源。逐站等待侧栏收起延时后，空闲的 MV3 worker 可能已休眠。
   let worker;
@@ -126,6 +127,9 @@ export async function checkUnpacked(send,evaluate) {
     await until('!document.querySelector("[data-refined-chatgpt-note]")');
     await settle();
     assert.equal(await ui.read('$(".excerpts span").textContent'),'1');
+    const inline=await outlineControls(send,settle,previews);
+    assert.ok(await inline.read('$("button svg") && $("button").offsetWidth>0 && $("span").textContent==="MV3 个人想法"'));
+    assert.ok(await evaluate(`!document.body.innerText.includes('MV3 个人想法') && !document.querySelector('${previews}').shadowRoot`));
     await evaluate('getSelection().removeAllRanges()');
     await settle();
     await ui.move('.excerpts');
@@ -146,6 +150,7 @@ export async function checkUnpacked(send,evaluate) {
     await evaluate('history.pushState(null,"",location.pathname.replace("demo-a","demo-b"))');
     await settle();
     assert.equal(await evaluate('!!document.querySelector("[data-refined-chatgpt-outline]")'),false);
+    assert.equal(await evaluate(`!!document.querySelector('${previews}')`),false);
     await evaluate('lab.visit("b")');
     await settle();
     const next=await outlineControls(send,settle);
@@ -154,6 +159,7 @@ export async function checkUnpacked(send,evaluate) {
     await settle();
     const restored=await outlineControls(send,settle);
     assert.equal(await restored.read('$(".excerpts span").textContent'),'1');
+    assert.equal(await (await outlineControls(send,settle,previews)).read('$("span").textContent'),'MV3 个人想法 · '+site);
     await restored.click('.excerpts');
     assert.equal(await restored.read('$(".note-preview span").textContent'),'MV3 个人想法 · '+site);
     assert.ok(await restored.read(`(()=>{

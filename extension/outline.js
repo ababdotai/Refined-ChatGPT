@@ -1573,11 +1573,11 @@
         } catch (error) { excerptFailed(error,'excerptDeleteError'); }
       },'remove');
       describe(remove,annotation ? 'noteRemoveBoth' : 'removeExcerpt');
-      const write = button(actions,'write-note',() => excerpts.editNote(entry,null,write,panel),'writeNote');
+      const write = button(actions,'write-note',() => excerpts.editNote(entry,{anchor:write,panel}),'writeNote');
       write.setAttribute('aria-haspopup','dialog');
       write.setAttribute('aria-label',t(annotation ? 'editNote' : 'writeNote'));
       if (annotation) {
-        const openNote = button(row,'note-preview',() => excerpts.editNote(entry,null,openNote,panel));
+        const openNote = button(row,'note-preview',() => excerpts.editNote(entry,{anchor:openNote,panel}));
         openNote.title = t('editNote');
         openNote.setAttribute('aria-haspopup','dialog');
         const preview = element('span',openNote);
