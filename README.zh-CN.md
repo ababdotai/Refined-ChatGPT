@@ -6,14 +6,14 @@
   左侧跳章节，右侧找提问。选中文字就能保存摘记、记笔记，也能把一段或整条回答复制到 Markdown 或飞书。</p>
 <p align="center">
   <a href="README.md">English</a> · <strong>简体中文</strong>　
-  <a href="https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.10.0/Refined-ChatGPT-v0.10.0.zip">下载 Chrome 扩展 v0.10.0</a> ·
+  <a href="https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.11.0/Refined-ChatGPT-v0.11.0.zip">下载 Chrome 扩展 v0.11.0</a> ·
   <a href="#安装">安装</a> ·
   <a href="#边读边记笔记">笔记</a> ·
   <a href="#在摘记库里跨对话查找和导出">摘记库</a> ·
   <a href="https://github.com/ababdotai/Refined-ChatGPT/releases/latest">更新说明</a>
 </p>
 
-**v0.10.0 新增 Gemini 支持，五个平台都能[记笔记](#边读边记笔记)。** 在 ChatGPT、Gemini、Claude、Kimi 和 DeepSeek 里搜索提问、跳转章节，随手记下自己的想法。所有摘记都能在同一个本地摘记库里找到。
+**v0.11.0 支持按颜色和划线样式筛选摘记。** 可以按章节或笔记时间排序，调节面板透明度，也可以跨公式、引用和列表摘记。
 
 在 **Gemini** 里选中文字，「摘记」和「笔记」会优先排在「Ask Gemini」前面。回答末尾的操作行里可以「复制为 Markdown」或「复制到飞书」。页面没有合适的菜单、操作行或空间不足时，扩展会单独显示入口。
 
@@ -44,7 +44,9 @@ Gemini、Claude、Kimi 和 DeepSeek 目前为实验性支持，登录后的布�
 - **接着上次读**　滚动时，目录会累积已经加载过的提问。刷新或切回话题时，先显示本机缓存，再合并新内容。
 - **补齐较早的提问**　点「补全目录」，扩展会从底部逐屏往上收集提问，结束后尝试回到原位。手动滚动即可打断。页面没有加载出来的内容仍可能遗漏。
 
-在**目录设置**里，可以选择「快速」或「平滑」跳转。宽度和跳转方式对同一平台的所有话题生效，缓存可按话题暂停或清除。
+在**目录设置**里，向右拖动「面板透明度」即可透过右侧的提问和摘记面板查看正文。默认 0% 为不透明，拖动时只有背景变透明，面板文字保持清晰。
+
+跳转方式可选「快速」或「平滑」。宽度、透明度和跳转方式对同一平台的所有话题生效，缓存可按话题暂停或清除。
 
 ## 摘记文字、表格和图表，按提问回看
 
@@ -57,6 +59,10 @@ Gemini、Claude、Kimi 和 DeepSeek 目前为实验性支持，登录后的布�
 <img src="docs/screenshots/excerpts-zh.png" width="100%" alt="选中文字后展开四种笔型和五种颜色，右侧将五条摘记按所属提问分组，并保留原文样式。">
 
 悬停在右侧的**书签**上，可以搜提问，也可以直接搜划过的句子。点组标题回到那一轮，点摘记跳到原文，目标片段会短暂亮起。
+
+点摘记搜索框右侧的**排序与筛选**，可以按颜色和划线样式多选，也能同时搜索关键词。默认按提问分组，可切换到章节顺序或按笔记时间从新到旧、从旧到新查看。补写笔记按首次写下的时间排序，缺少笔记时间时用摘记保存时间，两者都缺失的旧摘记排在最后。
+
+筛选栏默认收起。按钮上的绿点表示有筛选条件或调整了排序，点「重置」可恢复默认并保留搜索词。窄栏会自动减小缩进和行距。
 
 想留下一张流程图？点图表右上角「…」左边的**书签**，也可以点生成图片右上角的书签。保存后书签会变蓝，再点一次就能删除。在右侧**摘记**中搜索图表节点文字或图片说明，点击缩略图或说明即可跳回原图。
 
@@ -136,7 +142,7 @@ Gemini、Claude、Kimi 和 DeepSeek 目前为实验性支持，登录后的布�
 
 ## 安装
 
-1. 下载 [Refined-ChatGPT-v0.10.0.zip](https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.10.0/Refined-ChatGPT-v0.10.0.zip) 并解压。
+1. 下载 [Refined-ChatGPT-v0.11.0.zip](https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.11.0/Refined-ChatGPT-v0.11.0.zip) 并解压。
 2. 在 Chrome 打开 `chrome://extensions`，开启「开发者模式」，点「加载已解压的扩展程序」，选择含有 `manifest.json` 的文件夹。
 3. 刷新已打开的聊天页面，进入一段对话。控件根据 Chrome 界面语言自动显示简体中文或英文，支持浅色和深色主题。
 
@@ -144,7 +150,7 @@ Gemini、Claude、Kimi 和 DeepSeek 目前为实验性支持，登录后的布�
 
 **更新后摘记保存不了？** 等扩展加载完成，刷新出错的聊天标签页，重新选中原文并摘记。通常无需再次重载扩展。
 
-想先试试？下载并解压[源码包](https://github.com/ababdotai/Refined-ChatGPT/archive/refs/tags/v0.10.0.zip)，用 Chrome 打开 [tests/outline.html](tests/outline.html) 体验目录和划线，或打开 [tests/index.html](tests/index.html) 对照复制结果。离线演示不会改动系统剪贴板。
+想先试试？下载并解压[源码包](https://github.com/ababdotai/Refined-ChatGPT/archive/refs/tags/v0.11.0.zip)，用 Chrome 打开 [tests/outline.html](tests/outline.html) 体验目录和划线，或打开 [tests/index.html](tests/index.html) 对照复制结果。离线演示不会改动系统剪贴板。
 
 ## 隐私与本地数据
 

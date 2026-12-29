@@ -132,5 +132,6 @@
     });
     return bar;
   }
-  globalThis.RefinedChatGPTExcerptStyle = Object.freeze({styleOf,decorate,picker,css,blockIcons,colors:Object.freeze(colors)});
+  globalThis.RefinedChatGPTExcerptStyle = Object.freeze({styleOf,decorate,picker,css,blockIcons,sample,
+    lines:Object.freeze(lines),colors:Object.freeze(colors)});
 })();

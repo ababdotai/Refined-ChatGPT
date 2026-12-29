@@ -77,7 +77,7 @@ export async function checkPlatforms(send,evaluate,dir) {
       const {data}=await send('Page.captureScreenshot');
       writeFileSync(process.env.PLATFORM_PREVIEW+'-'+site+'.png',Buffer.from(data,'base64'));
     }
-    await ui.click('input');
+    await ui.click('.search input');
     await send('Input.insertText',{text:'清单'});
     await settle();
     assert.equal(await ui.read('rows.length'),1);
@@ -172,6 +172,8 @@ export async function checkPlatforms(send,evaluate,dir) {
     }
     await ui.click('.open');
     await ui.click('.settings');
+    await ui.click('.panel-transparency');
+    assert.equal(await evaluate('lab.state()['+JSON.stringify(prefix+'outlineTransparency')+']'),50);
     await ui.click('.jump-smooth');
     assert.equal(await evaluate('lab.state()['+JSON.stringify(prefix+'outlineJumpMode')+']'),'smooth');
     const saved=await evaluate('lab.state()');

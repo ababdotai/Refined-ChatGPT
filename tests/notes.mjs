@@ -7,7 +7,7 @@ import {outlineControls} from './outline.mjs';
 const editor = '[data-refined-chatgpt-note]';
 const write = '[data-refined-chatgpt-write-note]';
 const palette = '[data-refined-chatgpt-palette]';
-export async function checkNotes({send,run,settle,test,point,wait,sites,action,mark,keys}) {
+export async function checkNotes({send,run,settle,test,point,wait,sites,action,mark,keys,chatgptOnly}) {
   const ui = selector => outlineControls(send,settle,selector);
   const insert = async text => { await send('Input.insertText',{text}); await settle(); };
   const key = async (key,modifiers = 0) => {
@@ -42,6 +42,88 @@ export async function checkNotes({send,run,settle,test,point,wait,sites,action,m
     await point(action,false);
     return ui(palette);
   }
+  await test('chatgpt','摘记排序、组合筛选、窄栏和跨对话重置',async()=>{
+    const first = '先统一观测时间，再比较不同样地的气温。每天在同一时间读数，并记录当天的天气、光照和风速。';
+    const row = (text,chapter,top,extra={}) => ({uid:text,text,chapter:{id:'q'+chapter,top:chapter*500},
+      top:chapter*500+top,offset:top,answer:true,...extra});
+    const rows = [
+      row(first,2,180,{createdAt:500,color:'blue',line:'wavy',note:'下次补测湿度'}),
+      row('林缘的温度',1,150,{createdAt:400,color:'pink',line:'underline'}),
+      row('计算温差',2,80,{createdAt:300,color:'pink',line:'wavy'}),
+      row('记录降水量',3,80,{createdAt:200,note:'补测雨量',noteCreatedAt:600}),
+      row('气温曲线',1,120,{createdAt:100,kind:'chart'}),
+      row('旧摘记',1,100)
+    ];
+    await run(`lab.local.set({outlineWidth:292,'excerpts:v1:demo-a':${JSON.stringify(rows)}})`);
+    await settle();
+    const list = await ui();
+    const results = () => list.read('[...this.querySelectorAll(".quote")].map(el=>el.textContent)');
+    const sort = async value => {
+      await list.read(`(()=>{const el=$('.excerpt-order');el.value='${value}';el.dispatchEvent(new Event('change'))})()`);
+      await settle();
+    };
+    const fits = `['nav','.search','.excerpt-filters','.excerpts-list','.excerpt','.note-preview'].every(s=>{
+      const el=$(s);return el && el.scrollWidth<=el.clientWidth+1;
+    }) && [...this.querySelectorAll('.filter-palette button')].every(b=>b.offsetWidth>=24 && b.offsetHeight>=24)`;
+    await list.click('.excerpts');
+    assert.ok(await list.read('$(".excerpt-filters").hidden && $(".filter-toggle").ariaExpanded==="false"'));
+    assert.deepEqual(await results(),[first,'计算温差','林缘的温度','气温曲线','旧摘记','记录降水量']);
+    assert.ok(await list.read(`$('.quote').offsetWidth>=215 && $('.excerpt').offsetHeight<130`));
+    await shot('compact');
+    await list.click('.filter-toggle');
+    assert.ok(await list.read(fits));
+    await sort('newestNotes');
+    assert.deepEqual(await results(),['记录降水量',first,'林缘的温度','计算温差','气温曲线','旧摘记']);
+    await sort('oldestNotes');
+    assert.deepEqual(await results(),['气温曲线','计算温差','林缘的温度',first,'记录降水量','旧摘记']);
+    await sort('chapterOrder');
+    assert.deepEqual(await results(),['旧摘记','气温曲线','林缘的温度','计算温差',first,'记录降水量']);
+    await list.click('[data-filter=green]');
+    assert.deepEqual(await results(),['旧摘记','记录降水量']);
+    await list.click('[data-filter=wavy]');
+    assert.ok(await list.read('!$(".empty").hidden && $(".count").textContent==="0/6"'));
+    await list.click('[data-filter=pink]');
+    assert.deepEqual(await results(),['计算温差']);
+    await list.click('[data-filter=blue]');
+    await list.click('[data-filter=underline]');
+    assert.deepEqual(await results(),['林缘的温度','计算温差',first]);
+    await shot('filters');
+    await list.click('.search input');
+    await insert('补测');
+    assert.deepEqual(await results(),[first]);
+    assert.equal(await list.read('$(".count").textContent'),'1/6');
+    await key('Escape');
+    assert.ok(await list.read('!$("nav").hidden && $(".excerpt-filters").hidden && !!$(".filter-toggle[data-active]")'));
+    await list.click('.filter-toggle');
+    await list.click('.reset-filters');
+    assert.deepEqual(await results(),[first,'记录降水量']);
+    await list.click('.clear');
+    await run(`chrome.i18n.getUILanguage=()=>'en';dispatchEvent(new Event('languagechange'));lab.local.set({outlineWidth:168})`);
+    await settle();
+    assert.ok(await list.read(fits));
+    assert.equal(await list.read('$(".excerpt-order").ariaLabel'),'Sort excerpts');
+    assert.deepEqual(await list.read('[$(".search input").placeholder,$(".search input").ariaLabel]'),['Search','Search prompts, excerpts or notes']);
+    await shot('narrow');
+    await list.click('[data-filter=blue]');
+    await list.click('.prompts-tab');
+    assert.ok(await list.read('$(".filter-toggle").hidden && rows.length===3'));
+    await list.click('.excerpts-tab');
+    assert.deepEqual(await results(),[first]);
+    assert.ok(await list.read('$(".excerpt-filters").hidden && $(".excerpts-list").clientHeight>40'));
+    assert.deepEqual(await run('saved()'),rows);
+    await list.click('.ink-edit');
+    await list.click('.ink-tools [data-color=pink]');
+    assert.ok(await list.read('!$(".empty").hidden && !$(".ink-tools") && $(".count").textContent==="0/6"'));
+    assert.equal(await run('saved()[0].color'),'pink');
+    await run('lab.visit("b")');
+    await settle();
+    await run('lab.visit("a")');
+    await settle();
+    const restored=await ui();
+    await restored.click('.excerpts');
+    assert.ok(await restored.read('!$(".filter-toggle[data-active]") && $(".count").textContent==="6"'));
+  });
+  if (chatgptOnly) return;
   for (const [i,site] of sites.entries()) await test(site,'笔记、新建、改写、重挂、搜索和只删笔记',async()=>{
     try {
       const narrow = i%2 === 1;
@@ -117,7 +199,7 @@ export async function checkNotes({send,run,settle,test,point,wait,sites,action,m
       assert.deepEqual(await run('saved()'),[{...saved,note:value+' 🌤'}]);
       const sidebar = await ui();
       await sidebar.click('.excerpts');
-      await sidebar.click('input');
+      await sidebar.click('.search input');
       await insert('记录天气');
       assert.ok(await sidebar.read(aligned));
       assert.equal(await sidebar.read('$(".write-note").ariaLabel'),'编辑笔记');
@@ -243,7 +325,7 @@ export async function checkNotes({send,run,settle,test,point,wait,sites,action,m
     const bubble=await ui(editor);
     assert.equal(await bubble.read('$("textarea").value'),'下一次再比较阴天和晴天的读数。');
     await bubble.click('.cancel');
-    await list.click('input');
+    await list.click('.search input');
     await list.move('strong');
     for (let i=0;i<8 && !await list.read("this.activeElement===$('.write-note')");i++) await key('Tab');
     assert.ok(await list.read("$('.write-note').matches(':focus-visible')"));
@@ -335,7 +417,9 @@ export async function checkNotes({send,run,settle,test,point,wait,sites,action,m
     assert.ok(before.color==='blue' && !before.note);
     await run('lab.local.set=set');
     await bubble.click('.save');
-    assert.deepEqual(await run('saved()'),[{...before,note:'重试不丢失'}]);
+    const noteCreatedAt = await run('saved()[0].noteCreatedAt');
+    assert.ok(Number.isSafeInteger(noteCreatedAt) && noteCreatedAt>=before.createdAt);
+    assert.deepEqual(await run('saved()'),[{...before,note:'重试不丢失',noteCreatedAt}]);
     const conflict = await open();
     await insert(' 不覆盖');
     await run(`set({'${keys('claude')}demo-a':[{...saved()[0],note:'另一标签的修改'}]})`);

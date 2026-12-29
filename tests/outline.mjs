@@ -117,10 +117,10 @@ export async function checkOutline(send, evaluate, language) {
   console.log('PASS 目录左边缘向右拖窄、向左拖宽，固定时右侧不动，缩放限宽后恢复偏好，双击重置');
   await click('.close');
   await move('.open');
-  await click('input');
+  await click('.search input');
   await move(null);
   await waitLeave();
-  assert.ok(await read('!$("nav").hidden && this.activeElement === $("input")'));
+  assert.ok(await read('!$("nav").hidden && this.activeElement === $(".search input")'));
   for (let i=0;i<4;i++) await key('Tab',8);
   assert.ok(await read('this.activeElement === $(".resize")'));
   await key('ArrowRight');
@@ -196,13 +196,13 @@ export async function checkOutline(send, evaluate, language) {
   console.log('PASS 对话目录识别新旧提问并去重，排除朗读标题、按钮和回答，前后跳转和点击定位避开顶部标题栏');
 
   await click('.open');
-  const searchTop = await read('$("input").getBoundingClientRect().top');
+  const searchTop = await read('$(".search input").getBoundingClientRect().top');
   await send('Input.insertText',{text:'不存在'});
   assert.ok(await read('!$(".empty").hidden && !rows.length'));
-  assert.equal(await read('$("input").getBoundingClientRect().top'),searchTop);
+  assert.equal(await read('$(".search input").getBoundingClientRect().top'),searchTop);
   assert.equal(await read('$(".clear").getAttribute("aria-label")'),'清空搜索');
   await click('.clear');
-  assert.ok(await read('$(".clear").hidden && this.activeElement === $("input") && rows.length === 8 && !$("nav").hidden'));
+  assert.ok(await read('$(".clear").hidden && this.activeElement === $(".search input") && rows.length === 8 && !$("nav").hidden'));
   await send('Input.insertText',{text:'数据'});
   assert.equal(await read('rows.length'),1);
   await key('Escape');
@@ -227,7 +227,7 @@ export async function checkOutline(send, evaluate, language) {
   // 模拟在捕获阶段将输入转到聊天框的页面。用真实按键和输入法事件覆盖 Input.insertText 跳过的路径。
   await click('.open');
   await click('.pin');
-  await click('input');
+  await click('.search input');
   await evaluate(`
     const shortcutTest = new AbortController();
     const searchHost = document.querySelector('[data-refined-chatgpt-outline]');
@@ -251,15 +251,15 @@ export async function checkOutline(send, evaluate, language) {
     });
   };
   for (const letter of 'fjkg') await typeLetter(letter);
-  assert.ok(await read('this.activeElement === $("input") && $("input").value === "fjkg"'));
+  assert.ok(await read('this.activeElement === $(".search input") && $(".search input").value === "fjkg"'));
   await click('.clear');
   await send('Input.imeSetComposition',{text:'zongjie',selectionStart:7,selectionEnd:7});
   await key('ArrowDown');
   await key('Enter');
-  assert.ok(await read('this.activeElement === $("input") && !$("nav").hidden'));
+  assert.ok(await read('this.activeElement === $(".search input") && !$("nav").hidden'));
   await send('Input.insertText',{text:'总结'});
   await settle();
-  assert.ok(await read('this.activeElement === $("input") && $("input").value === "总结"'));
+  assert.ok(await read('this.activeElement === $(".search input") && $(".search input").value === "总结"'));
   assert.deepEqual(await evaluate('[leaked,composer.value]'),[[],'']);
   await evaluate('shortcutTest.abort()');
   for (const type of ['mousePressed','mouseReleased']) {
@@ -267,7 +267,7 @@ export async function checkOutline(send, evaluate, language) {
   }
   await typeLetter('f');
   assert.ok(await evaluate('document.activeElement === composer && composer.value === "f" && !searchHost.isContentEditable'));
-  assert.ok(await read('!$("nav").hidden && $("input").value === "总结"'));
+  assert.ok(await read('!$("nav").hidden && $(".search input").value === "总结"'));
   await evaluate('composer.remove()');
   await click('.close');
   console.log('PASS 固定目录时快捷键与中文输入法不串到聊天框，主动点回聊天框后恢复正常输入');
@@ -524,7 +524,7 @@ export async function checkOutline(send, evaluate, language) {
   assert.deepEqual(await titles(),await evaluate('prompts'));
   await evaluate('showFour()');
   await settle();
-  await click('input');
+  await click('.search input');
   await send('Input.insertText',{text:'问题 12'});
   assert.deepEqual(await titles(), ['问题 12']);
   await click('.item:nth-child(12)');

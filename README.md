@@ -6,14 +6,14 @@
   Find a prompt, jump to a section and add notes to the passages you save. Copy a passage or a full reply to Markdown or Feishu.</p>
 <p align="center">
   <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>　
-  <a href="https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.10.0/Refined-ChatGPT-v0.10.0.zip">Download for Chrome v0.10.0</a> ·
+  <a href="https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.11.0/Refined-ChatGPT-v0.11.0.zip">Download for Chrome v0.11.0</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#add-a-note-to-a-passage">Add a note</a> ·
   <a href="#find-and-export-excerpts-across-chats">Excerpt library</a> ·
   <a href="https://github.com/ababdotai/Refined-ChatGPT/releases/latest">Release notes</a>
 </p>
 
-**New in v0.10.0** — Gemini joins ChatGPT, Claude, Kimi and DeepSeek. On all five sites, you can search prompts, jump to headings, [add a note to a passage](#add-a-note-to-a-passage) and find it again in one local library.
+**New in v0.11.0** — Filter excerpts by color and annotation style, sort by chapter or note time, and adjust panel transparency. You can also save passages across formulas, citations and lists.
 
 In **Gemini**, select text to see **Save excerpt** and **Add note** alongside **Ask Gemini**. Look for **Copy as Markdown** and **Copy to Feishu** at the end of the reply. If the page has no suitable menu or there isn't enough room, the controls appear separately.
 
@@ -44,7 +44,9 @@ The **answer outline** on the left follows the current reply. Click **1.25 or 1.
 - **Pick up where you left off.** The outline keeps prompts as they load. When you refresh or return to a chat, it restores the local list and merges newly loaded prompts.
 - **Find older turns.** Choose **Scan chat** to scroll up from the bottom, collect prompts and return to your reading position when possible. Scroll manually to interrupt. The scan can miss turns that ChatGPT never loads.
 
-Choose **Fast** or **Smooth** jumps in **Outline settings**. Width and jump preferences apply across chats on the same platform. You can pause or clear the cache for just the current chat.
+In **Outline settings**, drag **Panel transparency** to the right to see the chat behind Prompts and Excerpts. The background starts fully opaque at 0%. The text in the panel stays opaque as you adjust the slider.
+
+Choose **Fast** or **Smooth** jumps in the same menu. Width, transparency and jump preferences apply across chats on the same platform. You can pause or clear the cache for just the current chat.
 
 ## Save passages, tables and diagrams by prompt
 
@@ -57,6 +59,10 @@ Hover over the button to choose a highlight, underline, wavy underline or strike
 <img src="docs/screenshots/excerpts-en.png" width="100%" alt="The selection toolbar offers four styles and five colors. The panel groups five saved passages by prompt, retaining their colors and marks.">
 
 Hover over the **bookmark** to search by prompt or passage. Click a heading to revisit the question, or click an excerpt to jump to the exact phrase. It briefly lights up so you can find it on the page.
+
+Click **Sort and filter** at the right of the search box to combine colors and annotation styles with a keyword search. Excerpts are grouped by prompt by default. Choose chapter order to follow the conversation, or sort notes newest or oldest first. Notes added later use the time you first wrote them. Other entries use the excerpt's save time. Undated excerpts appear last when sorting by time.
+
+The controls start collapsed. A green dot indicates a filter or a change in sort order. **Reset** restores the defaults and keeps your search text. Narrow panels automatically use tighter spacing and smaller indents.
 
 Want to keep a flowchart? Click the **bookmark** beside **…** in the diagram toolbar or in the top right of a generated image. It turns blue when saved. Click it again to remove the excerpt. In **Excerpts**, search for a diagram label or image description and click the thumbnail or caption to jump back to the original.
 
@@ -136,7 +142,7 @@ The local demo shows what the extension copies. Feishu may format it differently
 
 ## Installation
 
-1. Download [Refined-ChatGPT-v0.10.0.zip](https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.10.0/Refined-ChatGPT-v0.10.0.zip) and extract it.
+1. Download [Refined-ChatGPT-v0.11.0.zip](https://github.com/ababdotai/Refined-ChatGPT/releases/download/v0.11.0/Refined-ChatGPT-v0.11.0.zip) and extract it.
 2. Open `chrome://extensions`, turn on **Developer mode**, select **Load unpacked**, and choose the folder containing `manifest.json`.
 3. Refresh any open chat tabs and open a conversation. Controls follow Chrome’s interface language, using Simplified Chinese for Chinese locales and English otherwise. Light and dark themes are supported.
 
@@ -144,7 +150,7 @@ The local demo shows what the extension copies. Feishu may format it differently
 
 **Can’t save an excerpt after an update?** Once the extension has loaded, refresh the affected chat tab, select the passage again and save it. One tab refresh usually suffices.
 
-**Try it offline.** Extract the [source ZIP](https://github.com/ababdotai/Refined-ChatGPT/archive/refs/tags/v0.10.0.zip) and open [tests/outline.html](tests/outline.html) in Chrome for navigation and highlighting, or [tests/index.html](tests/index.html) to preview copied content. The demo leaves your system clipboard untouched.
+**Try it offline.** Extract the [source ZIP](https://github.com/ababdotai/Refined-ChatGPT/archive/refs/tags/v0.11.0.zip) and open [tests/outline.html](tests/outline.html) in Chrome for navigation and highlighting, or [tests/index.html](tests/index.html) to preview copied content. The demo leaves your system clipboard untouched.
 
 ## Privacy and local data
 

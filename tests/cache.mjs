@@ -115,7 +115,7 @@ export async function checkCache(send, evaluate) {
     document.addEventListener('input', redirect, true);
   `);
   await send('Input.insertText',{text:'SEARCH_SECRET'});
-  assert.ok(await ui.read('this.activeElement === $("input") && $("input").value === "SEARCH_SECRET"'));
+  assert.ok(await ui.read('this.activeElement === $(".search input") && $(".search input").value === "SEARCH_SECRET"'));
   await evaluate(`
     window.removeEventListener('beforeinput', redirect, true);
     document.removeEventListener('input', redirect, true);
@@ -131,12 +131,47 @@ export async function checkCache(send, evaluate) {
   console.log('PASS 本地目录只保存提问预览与定位字段，排除回答、长提问尾部和搜索词，保留复制偏好');
 
   await ui.click('.settings');
+  const backgroundAlpha = () => ui.read(`(()=>{
+    const ctx=document.createElement('canvas').getContext('2d');
+    ctx.fillStyle=getComputedStyle($('.panel')).backgroundColor;
+    ctx.fillRect(0,0,1,1);
+    return ctx.getImageData(0,0,1,1).data[3];
+  })()`);
+  assert.equal(await backgroundAlpha(),255);
+  assert.equal(await ui.read('$(".transparency-value").textContent'),'0%');
+  const sliderBox = await ui.read('$(".panel-transparency").getBoundingClientRect().toJSON()');
+  const y = sliderBox.top + sliderBox.height/2;
+  const middle = {x:sliderBox.left + sliderBox.width/2,y};
+  await send('Input.dispatchMouseEvent',{type:'mousePressed',x:sliderBox.left+7,y,button:'left',buttons:1,clickCount:1});
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',...middle,button:'left',buttons:1});
+  await settle();
+  assert.equal(await ui.read('$(".transparency-value").textContent'),'50%');
+  assert.ok(Math.abs(await backgroundAlpha()-128)<=1);
+  assert.equal(await run('state().outlineTransparency'),undefined);
+  await send('Input.dispatchMouseEvent',{type:'mouseReleased',...middle,button:'left',clickCount:1});
+  await settle();
+  assert.equal(await run('state().outlineTransparency'),50);
+  assert.ok(await ui.read('!$(".settings-menu").hidden && getComputedStyle($(".panel")).opacity==="1" && getComputedStyle($(".panel")).backdropFilter==="none"'));
+  await ui.read('$(".panel-transparency").focus()');
+  for (const type of ['keyDown','keyUp']) {
+    await send('Input.dispatchKeyEvent',{type,key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});
+  }
+  await settle();
+  assert.equal(await run('state().outlineTransparency'),51);
+  assert.equal(await ui.read('$(".panel-transparency").getAttribute("aria-valuetext")'),'51%');
   await ui.click('.jump-smooth');
   assert.equal(await run('state().outlineJumpMode'),'smooth');
   await mount(4,true);
   const top = await run('main.scrollTop');
   ui = await view();
   assert.equal(await width(),224);
+  assert.ok(Math.abs(await backgroundAlpha()-125)<=1);
+  await run('chrome.storage.local.set({outlineTransparency:100})');
+  assert.equal(await backgroundAlpha(),0);
+  await run('chrome.storage.local.set({outlineTransparency:-1})');
+  assert.equal(await backgroundAlpha(),255);
+  assert.equal(await ui.read('$(".panel-transparency").value'),'0');
+  console.log('PASS 面板仅底色透明，拖动实时预览、松手保存、键盘微调、刷新恢复、跨页同步与异常值回退');
   assert.equal(await ui.read('rows.length'),8);
   assert.equal(await ui.read('rows[0].title'),stored[0].text);
   assert.equal(await run('main.scrollTop'),top);

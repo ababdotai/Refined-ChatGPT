@@ -474,6 +474,9 @@ export async function checkSplit(send,evaluate,language,manifest) {
   `);
   await right.click('.open');
   await right.click('.settings');
+  await right.click('.panel-transparency');
+  assert.equal(await dock.read('$(".panel-transparency").value'),'50');
+  assert.equal(await dock.read('$(".transparency-value").textContent'),'50%');
   await right.click('.jump-smooth');
   assert.equal(await dock.read('$(".jump-smooth").ariaPressed'),'true');
   await right.click('.close');

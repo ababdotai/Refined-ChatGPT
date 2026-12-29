@@ -62,7 +62,7 @@
     updateTheme();
   }
   const prefix = site.adapter ? site.key + ':' : '';
-  const preferences = ['feishuMode','outlineWidth','outlineJumpMode','excerptPreviewLimit'];
+  const preferences = ['feishuMode','outlineWidth','outlineTransparency','outlineJumpMode','excerptPreviewLimit'];
   const stored = key => preferences.includes(key) ? prefix + key : key;
   const storage = area?.local && Object.freeze({
     async get(key) {

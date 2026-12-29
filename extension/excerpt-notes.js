@@ -14,8 +14,14 @@
     const old = matches?.[0];
     if (matches?.length !== 1 || old.text !== original.text || text(old) !== text(original)) throw new Changed();
     const edited = {...old};
-    if (value) edited.note = value;
-    else delete edited.note;
+    if (value) {
+      // 给已有摘记补写笔记时，单独记下首次落笔时间，后续编辑不改变排序。
+      if (!text(old)) edited.noteCreatedAt = Date.now();
+      edited.note = value;
+    } else {
+      delete edited.note;
+      delete edited.noteCreatedAt;
+    }
     return rows.map(row => row === old ? edited : row);
   }
 

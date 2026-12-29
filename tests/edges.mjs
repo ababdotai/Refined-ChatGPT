@@ -91,7 +91,7 @@ export async function checkEdges(send,run,dir,{nativeOnly,notesOnly,chatgptOnly}
     assert.equal(await run('saved()[0]?.kind'),'table');
   }
   await checkMixed({send,run,settle,test,point,wait});
-  if (!chatgptOnly) await checkNotes({send,run,settle,test,point,wait,sites,action,mark,keys});
+  await checkNotes({send,run,settle,test,point,wait,sites,action,mark,keys,chatgptOnly});
   if (!notesOnly && !chatgptOnly) await checkNative({send,run,settle,test,point,wait});
   if (nativeOnly || notesOnly || chatgptOnly) {
     await send('Page.removeScriptToEvaluateOnNewDocument',{identifier});

@@ -176,9 +176,19 @@ node tests/run.mjs
 
 摘记库开发期间另在 Chrome for Testing 156 临时配置中加载实际扩展，触发 Chrome 工具栏操作，以本地合成页面验证折叠栏、展开栏和摘记面板入口，确认打开已存在的库并从库中回跳原文。在同一临时目录先用 0.3.1 保存摘记，重启并升级后能读到旧摘记，原记录逐字段一致。另用 600 个合成对话中的 3,000 条记录，搜索末条并全选导出，读回 JSON 共 3,000 条。
 
-## 核对安装包
+## 通过标签发布
 
-从待发布提交的 `extension` 子树打包，例如 `git archive --format=zip -9 -o Refined-ChatGPT-v0.10.0.zip HEAD:extension`。先确认新增文件均已提交，核对 ZIP 根目录的 `manifest.json` 及摘记库 HTML 引用的脚本、样式和图标。将 ZIP 解压到空目录，使用这份扩展打开摘记库，确认可以读取、选择和导出摘记。发布后重新下载并核对 SHA-256。
+更新 `extension/manifest.json` 的版本号和两份 README 的下载链接。可在 `docs/releases/vX.Y.Z.md` 写中英文发布说明，缺省时由 GitHub 自动生成。提交后推送到 `main`，版本清单或工作流有改动时，[Release extension](../.github/workflows/release.yml) 会先跑语法检查和离线 Chrome 回归。
+
+确认待发布提交和检查结果后，从该提交推送一个新标签。
+
+```sh
+tag="v$(node -p "require('./extension/manifest.json').version")"
+git tag -a "$tag" -m "Refined ChatGPT $tag"
+git push origin "refs/tags/$tag"
+```
+
+只有新建的 `vX.Y.Z` 标签会发布。工作流核对版本、重新测试并从该提交的 `extension` 子树打包，确保 `manifest.json` 位于 ZIP 根目录。发布后会重新下载并逐字节比对，SHA-256 记录在 Actions 运行摘要中。若遇临时网络故障，可在 Actions 中重跑失败任务。重跑不会覆盖已发布的附件。
 
 ## README 截图
 

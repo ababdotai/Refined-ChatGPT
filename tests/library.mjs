@@ -412,7 +412,9 @@ async function checkLibraryNotes({send,evaluate,search,click,until,download,resi
   await send('Input.insertText',{text:idea});
   await modal.click('.save');
   await until("!!$('.note-preview')");
-  assert.deepEqual(await evaluate(entry),{...original,note:idea});
+  const noteCreatedAt = await evaluate(entry+'.noteCreatedAt');
+  assert.ok(Number.isSafeInteger(noteCreatedAt) && noteCreatedAt>0);
+  assert.deepEqual(await evaluate(entry),{...original,note:idea,noteCreatedAt});
   assert.deepEqual(await evaluate('writes'),[['excerpts:v1:beta']]);
   assert.equal(await evaluate("store['excerpts:v1:alpha'].find(x=>x.uid==='same').note || ''"),'');
   await search('私密想法');
@@ -458,7 +460,7 @@ async function checkLibraryNotes({send,evaluate,search,click,until,download,resi
   await evaluate(`${entry}.color='pink'`);
   await edit.click('.save');
   await until("$('#annotation p').textContent.endsWith('追加')");
-  assert.deepEqual(await evaluate(entry),{...original,color:'pink',note:idea+' 追加'});
+  assert.deepEqual(await evaluate(entry),{...original,color:'pink',note:idea+' 追加',noteCreatedAt});
   await click('#annotation .write-note');
   const del = await editor();
   await del.click('.delete');
@@ -473,7 +475,9 @@ async function checkLibraryNotes({send,evaluate,search,click,until,download,resi
   await send('Input.insertText',{text:'思考之外的个人想法'});
   await separate.click('.save');
   await until("!!$('.note-preview')");
-  assert.deepEqual(await evaluate(thinking),{...before,note:'思考之外的个人想法'});
+  const created = await evaluate(thinking+'.noteCreatedAt');
+  assert.ok(Number.isSafeInteger(created) && created>0);
+  assert.deepEqual(await evaluate(thinking),{...before,note:'思考之外的个人想法',noteCreatedAt:created});
   assert.equal(await evaluate("$('.kind').textContent.trim()"),'思考');
   console.log('PASS 摘记库 · 详情编辑、保留新颜色、仅删想法和思考过程原定位');
 }

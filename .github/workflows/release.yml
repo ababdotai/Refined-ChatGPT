@@ -1,0 +1,76 @@
+name: Release extension
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    # Preview version bumps on main. GitHub ignores path filters for tag pushes.
+    branches: [main]
+    paths: [extension/manifest.json, .github/workflows/release.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event.deleted == false
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check version and syntax
+        shell: bash
+        run: |
+          version=$(node -p "require('./extension/manifest.json').version")
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Expected tag v$version, got $GITHUB_REF_NAME"
+            exit 1
+          fi
+          for file in extension/*.js tests/*.js tests/*.mjs; do node --check "$file"; done
+      - name: Run offline Chrome tests
+        run: node tests/run.mjs
+
+  publish:
+    needs: check
+    if: github.ref_type == 'tag' && github.event.created
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency: release-${{ github.ref }}
+    env:
+      TAG: ${{ github.ref_name }}
+      ZIP: Refined-ChatGPT-${{ github.ref_name }}.zip
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Package the tagged extension
+        shell: bash
+        run: |
+          git archive --format=zip -9 --mtime="$(git show -s --format=%cI HEAD)" -o "$ZIP" HEAD:extension
+          unzip -tq "$ZIP"
+          unzip -p "$ZIP" manifest.json | cmp - extension/manifest.json
+          sha256sum "$ZIP" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Publish and verify the download
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          remote=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
+          if [[ "$remote" != "$(git rev-parse HEAD)" ]]; then
+            echo "::error::The tag no longer points to the tested commit"
+            exit 1
+          fi
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            notes=(--generate-notes)
+            if [[ -s "docs/releases/$TAG.md" ]]; then
+              notes=(--notes-file "docs/releases/$TAG.md")
+            fi
+            gh release create "$TAG" "$ZIP" --verify-tag --title "Refined ChatGPT $TAG" "${notes[@]}"
+          fi
+          # A retry may find a published release. Never replace an existing asset.
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = false
+          gh release download "$TAG" --pattern "$ZIP" --dir "$RUNNER_TEMP"
+          cmp "$ZIP" "$RUNNER_TEMP/$ZIP"

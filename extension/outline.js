@@ -210,6 +210,13 @@
       max-height:min(620px,76dvh);border-radius:24px;
       background:var(--bg);border:1px solid var(--line);box-shadow:0 2px 6px #00000005,0 12px 36px #00000012;
       container-type:inline-size}
+    /* 只改变底色。浅色和深色模式都保留原文的锐度，菜单和控件仍用实色。 */
+    .panel[data-translucent]{background-color:color-mix(in srgb,var(--bg) var(--panel-fill),transparent)}
+    .panel[data-translucent] :is(.list,.excerpts-list){
+      --hover:light-dark(#1018290a,#ffffff0e);--active:light-dark(#10182914,#ffffff1c)}
+    .panel[data-translucent] :is(strong,.item,.chapter-title,.quote,.note-preview,.empty,.library,.excerpt-filters){
+      text-shadow:0 0 2px var(--bg),0 0 3px var(--bg)}
+    .panel[data-translucent] .ink-tools{background:var(--bg)}
     /* 悬停时保留入口，防止点击原位置时误选刚出现的提问。 */
     .dock:not([hidden]) + .panel{position:absolute;right:calc(100% + 8px);top:50%;transform:translateY(-50%);
       width:var(--outline-width,292px);max-width:calc(var(--pane) - 100% - var(--edge) - 24px)}
@@ -235,9 +242,16 @@
     .settings[aria-expanded=true]{background:var(--active)}
     .preview-setting{display:flex;align-items:center;justify-content:space-between;gap:4px 8px;flex-wrap:wrap;
       border-top:1px solid var(--line);padding:8px 9px;font-weight:600}
-    .excerpt-limit{font:inherit;font-size:12px;font-weight:500;color:inherit;background:var(--hover);
+    .transparency-setting{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 6px;
+      border-top:1px solid var(--line);padding:7px 9px 5px;font-weight:600;overflow-wrap:anywhere}
+    .transparency-value{min-width:calc(3ch + 1em);text-align:end;font-size:12px;font-weight:500;
+      font-variant-numeric:tabular-nums;color:var(--muted)}
+    .panel-transparency{grid-column:1/-1;min-width:0;width:100%;height:22px;margin:0;cursor:pointer;
+      accent-color:light-dark(#178353,#7bddaa)}
+    .panel-transparency:focus-visible{outline:2px solid var(--ring);outline-offset:1px;border-radius:6px}
+    .excerpt-limit,.excerpt-order{font:inherit;font-size:12px;font-weight:500;color:inherit;background:var(--hover);
       border:1px solid var(--line);border-radius:999px;padding:4px 8px;cursor:pointer}
-    .excerpt-limit:focus-visible{outline:2px solid var(--ring);outline-offset:1px}
+    .excerpt-limit:focus-visible,.excerpt-order:focus-visible{outline:2px solid var(--ring);outline-offset:1px}
     .cache{border-top:1px solid var(--line);padding-top:5px}
     .cache-icon{position:relative;display:grid;place-items:center;flex:none;width:20px;height:20px}
     .cache[data-state=off] .cache-icon::after{content:"";position:absolute;width:21px;height:1.5px;
@@ -272,10 +286,29 @@
     .jump-title{font-weight:600;margin:6px 9px 8px}
     .jump-options{margin:0 6px}
     .jump-hint{font-size:12px;color:var(--muted);margin:7px 9px 9px}
-    input{outline:none;color:var(--ink);width:100%;min-width:0;height:39px;font-size:13px;text-overflow:ellipsis}
+    .search input{outline:none;color:var(--ink);width:100%;min-width:0;height:39px;font-size:13px;text-overflow:ellipsis}
     input::-webkit-search-cancel-button{display:none}
     input::placeholder{color:var(--muted)}
     .clear:enabled:hover{background:var(--active)}
+    .show-excerpts .search{gap:4px}
+    .filter-toggle{position:relative;min-width:30px;min-height:30px;flex:none}
+    .filter-toggle:enabled:hover,.filter-toggle[aria-expanded=true]{background:var(--active)}
+    .filter-toggle[data-active]::after{content:"";position:absolute;right:2px;top:2px;width:7px;height:7px;
+      border-radius:50%;background:light-dark(#177448,#7bddaa);box-shadow:0 0 0 1.5px var(--hover)}
+    .excerpt-filters{margin:0 10px 6px;padding:0 2px 5px;border-bottom:1px solid var(--line);
+      flex:none;font-size:12px;max-height:35dvh;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+    .sort-row,.filter-palette,.filter-palette>div{display:flex;align-items:center}
+    .sort-row{gap:6px;margin-bottom:4px;color:var(--muted)}
+    .excerpt-order{flex:1;min-width:0;color:var(--ink);padding:4px 6px;text-overflow:ellipsis}
+    .reset-filters{min-height:28px;padding:0 6px;font-weight:500}
+    .reset-filters svg{display:none}
+    .filter-palette{justify-content:center;flex-wrap:wrap;gap:4px 10px;--accent:light-dark(#9faac0,#c3cee1)}
+    .filter-line{gap:2px}
+    .filter-palette button{min-width:0;min-height:0;width:clamp(24px,9cqw,32px);aspect-ratio:1}
+    .filter-color button::before{content:"";width:62%;aspect-ratio:1;border-radius:50%;background:var(--dot)}
+    .filter-color [aria-pressed=true]::before{box-shadow:0 0 0 1.5px var(--bg),0 0 0 3px var(--ink)}
+    .filter-line button[aria-pressed=true]{background:var(--active);box-shadow:inset 0 0 0 1px var(--ring)}
+    .filter-line svg{width:18px;height:18px}
     .list{padding:0 8px;flex:auto;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scroll-padding-block:4px}
     .item{width:100%;min-height:max(36px,var(--target));gap:9px;justify-content:start;padding:8px 12px;
       align-items:baseline;text-align:start;margin:2px 0;border-radius:18px}
@@ -289,19 +322,19 @@
     .views{margin:0 12px 9px}
     :is(.views,.jump-options) button{flex:1;min-width:0;min-height:28px;color:var(--muted);font-size:12px;font-weight:500}
     :is(.views,.jump-options) button[aria-pressed=true]{color:var(--ink);background:var(--bg);box-shadow:0 1px 4px #0001}
-    .excerpts-list{padding:0 10px 12px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+    .excerpts-list{padding:0 9px 8px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;flex:auto}
     .library{border-top:1px solid var(--line);border-radius:0 0 23px 23px;font-size:13px;
       font-weight:550;padding:11px 8px;flex:none}
-    .chapter+.chapter{border-top:1px solid var(--line);padding-top:7px;margin-top:6px}
+    .chapter+.chapter{border-top:1px solid var(--line);padding-top:5px;margin-top:4px}
     .chapter-title{width:100%;border-radius:12px;text-align:start;justify-content:start;align-items:start;
-      padding:6px;gap:8px;font-weight:600;line-height:1.55}
+      padding:5px;gap:6px;font-weight:600;line-height:1.45}
     .chapter-title .number{display:block;padding:1px 6px;line-height:18px;border-radius:8px;
       font-size:11px;flex:none;color:var(--muted);background:var(--active)}
     .chapter-title:disabled{color:var(--muted);font-weight:400}
     .excerpt{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:2px;
-      padding-block:2px;padding-inline-start:clamp(10px,6.5cqw,22px)}
-    .quote{display:block;min-width:0;text-align:start;border-radius:12px;padding:6px 4px;
-      white-space:pre-wrap;text-wrap:pretty;overflow-wrap:anywhere;line-height:1.85}
+      padding-block:1px;padding-inline-start:clamp(6px,3.5cqw,16px)}
+    .quote{display:block;min-width:0;text-align:start;border-radius:10px;padding:5px 3px;
+      white-space:pre-wrap;text-wrap:pretty;overflow-wrap:anywhere;line-height:1.65}
     .quote.truncated{white-space:normal}
     .quote .thought{display:inline-block;margin-inline-end:6px;padding:1px 5px;
       border-radius:5px;background:var(--hover);color:var(--muted);font:500 11px/1.5 system-ui}
@@ -343,10 +376,49 @@
     .ink-edit svg{width:18px;height:18px}
     .ink-edit[aria-expanded=true]{background:var(--active);color:var(--ink)}
     .excerpt .ink-tools{grid-column:1/-1;margin:2px 0 5px;--size:clamp(24px,8.6cqw,26px)}
-    @container (max-width:202px){
-      .excerpt{gap:0;padding-inline-start:8px}.ink-edit,.excerpt-actions button{min-width:24px}.excerpts-list{padding-inline:6px}
-    }
     ${ink.css}
+    @container (max-width:340px){
+      .show-excerpts header{padding:8px 9px 7px 14px}
+      .show-excerpts .views,.show-excerpts .search{margin:0 9px 6px}
+      .show-excerpts .search{padding-inline:10px 2px}
+      .show-excerpts .search label{gap:6px}
+      .show-excerpts .search input{height:33px}
+      .show-excerpts .clear{min-width:26px}
+      .library{padding-block:8px}
+      .excerpts-list{padding:0 6px 5px}
+      .chapter+.chapter{padding-top:3px;margin-top:3px}
+      .chapter-title{padding:4px;gap:5px;min-height:28px}
+      .chapter-title .number{padding:0 4px;border-radius:6px}
+      .excerpt{gap:0;padding-inline-start:6px}
+      .quote,.quote.figure{padding:3px 2px;line-height:1.52}
+      .ink-edit,.excerpt-actions{margin-top:0}
+      .excerpt-actions{gap:1px}
+      .ink-edit,.excerpt-actions button{min-width:25px;min-height:25px}
+      .note-preview{padding:3px 6px;margin:1px 0 3px;min-height:25px}
+      .note-preview span{line-height:1.45}
+    }
+    @container (max-width:245px){
+      .excerpts-list{padding-inline:4px}
+      .chapter-title{padding-inline:2px;gap:4px}
+      .chapter-title .label{-webkit-line-clamp:1}
+      .excerpt{padding-inline-start:3px}
+      .ink-edit,.excerpt-actions button{min-width:24px}
+      .excerpt-filters{margin-inline:6px}
+      .filter-palette{flex-direction:column}
+      .filter-palette button{width:clamp(24px,16cqw,32px)}
+      .sort-row>svg,.reset-filters span{display:none}
+      .sort-row{gap:3px}
+      .excerpt-order{padding-inline:4px}
+      .reset-filters{min-width:26px;padding:0}
+      .reset-filters svg{display:block;width:15px}
+    }
+    @container (max-width:205px){
+      .transparency-setting{padding-inline:5px;font-size:12px}
+      .show-excerpts header{padding-inline:8px}
+      .show-excerpts header>button{min-width:27px;min-height:27px}
+      .show-excerpts .search label svg{display:none}
+      .excerpt .ink-tools{padding-inline:1px}
+    }
     .remove svg{width:15px;height:15px}
     .remove.confirm{background:light-dark(#fff0eb,#542722);color:light-dark(#b43018,#ffc2ae)}
     .remove.confirm:enabled:hover{background:light-dark(#ffe5dc,#69362d)}
@@ -372,7 +444,7 @@
       .item{gap:6px;padding-inline:8px}
     }
     [role=status]:not([hidden]){font-size:12px;color:var(--muted);text-align:center;padding:8px}
-    @media(pointer:coarse){:host{--target:44px}input{min-height:44px;font-size:16px}}
+    @media(pointer:coarse){:host{--target:44px}.search input{min-height:44px;font-size:16px}.panel-transparency{height:32px}}
     @media(max-width:760px),(max-height:420px){
       :host{--edge:8px}.pin[aria-pressed=false]{display:none}
       :host([data-refined-chatgpt-outline]) :is(.dock button:not(.open,.excerpts),.progress){display:none}
@@ -398,6 +470,9 @@
 
   const paths = {
     writeNote:notes.pen,
+    filter:'M3 5h18M6 12h12M9 19h6',
+    sort:'M8 20V4L4 8m4-4 4 4M16 4v16l-4-4m4 4 4-4',
+    resetFilters:'M3 4v6h6M3 10a9 9 0 1 1 1 7',
     library:'M4 5v14m4-14v14m4-14v14m3-13 5 12',
     ...ink.blockIcons,
     excerpts:'M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4zM9 8h6M9 11h4',
@@ -482,6 +557,17 @@
   for (const limit of previewLimits) element('option',limitSelect).value = limit;
   limitSelect.value = defaultLimit;
 
+  const transparencySetting = element('label',settingsMenu,'transparency-setting');
+  const transparencyLabel = element('span',transparencySetting);
+  const transparencyValue = element('span',transparencySetting,'transparency-value','0%');
+  transparencyValue.setAttribute('aria-hidden','true');
+  const slider = element('input',transparencySetting,'panel-transparency');
+  slider.type = 'range';
+  slider.min = 0;
+  slider.max = 100;
+  slider.value = 0;
+  slider.setAttribute('aria-valuetext','0%');
+
   const cacheSection = element('div', settingsMenu, 'cache');
   const cacheSwitch = button(cacheSection, 'cache-switch', () => changeCache(cache.disabled ? 'enable' : 'pause'));
   cacheSwitch.setAttribute('role', 'switch');
@@ -519,6 +605,44 @@
     filter();
     input.focus({preventScroll:true});
   }, 'closeOutline');
+  const filterToggle = button(search,'filter-toggle',() => showFilters(filters.hidden),'filter');
+  filterToggle.hidden = true;
+  const filters = element('div',panel,'excerpt-filters');
+  filters.id = 'excerpt-filters';
+  filters.hidden = true;
+  filterToggle.setAttribute('aria-controls',filters.id);
+  filterToggle.setAttribute('aria-expanded','false');
+  const sortRow = element('div',filters,'sort-row');
+  icon(sortRow,'sort');
+  const order = element('select',sortRow,'excerpt-order');
+  for (const key of ['recentChapters','chapterOrder','newestNotes','oldestNotes']) {
+    element('option',order).value = key;
+  }
+  order.addEventListener('change',applyFilters);
+  const resetFilters = button(sortRow,'reset-filters',() => {
+    clearFilters();
+    applyFilters();
+  },'resetFilters');
+  const resetCaption = element('span',resetFilters);
+  const palette = element('div',filters,'filter-palette');
+  const colors = new Set(), lines = new Set();
+  const colorGroup = filterGroup('color',colors,Object.keys(ink.colors));
+  const lineGroup = filterGroup('line',lines,ink.lines);
+  function filterGroup(key,selected,options) {
+    const group = element('div',palette,'filter-'+key);
+    group.setAttribute('role','group');
+    for (const option of options) {
+      const toggle = button(group,'',() => {
+        if (selected.has(option)) selected.delete(option);
+        else selected.add(option);
+        applyFilters();
+      });
+      toggle.dataset.filter = option;
+      if (key === 'line') ink.sample(toggle,option);
+      else toggle.style.setProperty('--dot',ink.colors[option]);
+    }
+    return group;
+  }
   const list = element('div', panel, 'list');
   const excerptsList = element('div', panel, 'excerpts-list');
   excerptsList.hidden = true;
@@ -542,6 +666,36 @@
   let cache, cacheKey;
   let entries = [], viewingExcerpts = false;
 
+  function showFilters(show) {
+    filters.hidden = !show;
+    filterToggle.setAttribute('aria-expanded',String(show));
+    // 少量结果时先解除搜索锁定的高度，给展开的控件留出空间。
+    if (show && panel.style.height && excerptsList.clientHeight < 80) panel.style.height = '';
+    hideFullQuote();
+  }
+  function clearFilters() {
+    colors.clear();
+    lines.clear();
+    order.selectedIndex = 0;
+  }
+  function updateFilters() {
+    const selected = [...colors,...lines];
+    const active = selected.length > 0 || order.selectedIndex !== 0;
+    filterToggle.toggleAttribute('data-active',active);
+    resetFilters.disabled = !active;
+    const label = [t('excerptFilters'),t(order.value),...selected.map(key => t(key))].join(' · ');
+    filterToggle.title = label;
+    filterToggle.setAttribute('aria-label',label);
+    for (const toggle of palette.querySelectorAll('button')) {
+      toggle.setAttribute('aria-pressed',String(selected.includes(toggle.dataset.filter)));
+    }
+  }
+  function applyFilters() {
+    updateFilters();
+    excerptsList.scrollTop = 0;
+    filter();
+  }
+
   // 预览和展开共用一个偏好。缩放时仅约束显示宽度，不改写用户选定的值。
   const {storage,expired} = globalThis.RefinedChatGPTContext;
   const minWidth = 168, maxWidth = 640;
@@ -555,9 +709,11 @@
     jumpHint.textContent = t(reducedMotion.matches ? 'jumpReduced' : 'jumpHint');
   }
   reducedMotion.addEventListener('change', updateJumpMode,{signal});
-  async function saveSetting(data) {
-    closeSettings();
-    settingsButton.focus({preventScroll:true});
+  async function saveSetting(data,keepOpen = false) {
+    if (!keepOpen) {
+      closeSettings();
+      settingsButton.focus({preventScroll:true});
+    }
     if (!storage) return;
     try {
       await storage.set(data);
@@ -583,6 +739,18 @@
     receiveLimit(Number(limitSelect.value));
     saveSetting({excerptPreviewLimit:excerptLimit});
   });
+  let transparency;
+  function receiveTransparency(value) {
+    transparency = Number.isInteger(value) && value >= 0 && value <= 100 ? value : 0;
+    slider.value = transparency;
+    transparencyValue.textContent = transparency + '%';
+    slider.setAttribute('aria-valuetext',transparencyValue.textContent);
+    panel.style.setProperty('--panel-fill',(100 - transparency) + '%');
+    panel.toggleAttribute('data-translucent',transparency > 0);
+  }
+  // 拖动时只预览，松手或键盘调节后保存，不打断下一次微调。
+  slider.addEventListener('input',() => receiveTransparency(slider.valueAsNumber));
+  slider.addEventListener('change',() => saveSetting({outlineTransparency:slider.valueAsNumber},true));
   function displayWidth(width) {
     if (width) panel.style.setProperty('--outline-width', width + 'px');
     else panel.style.removeProperty('--outline-width');
@@ -595,6 +763,9 @@
     const onPreference = (changes, area) => {
       if (area === 'local' && changes.excerptPreviewLimit) receiveLimit(changes.excerptPreviewLimit.newValue);
       if (area === 'local' && changes.outlineWidth) receiveWidth(changes.outlineWidth.newValue);
+      if (area === 'local' && changes.outlineTransparency && !slider.matches(':active')) {
+        receiveTransparency(changes.outlineTransparency.newValue);
+      }
       if (area === 'local' && changes.outlineJumpMode) {
         jumpMode = changes.outlineJumpMode.newValue || 'fast';
         updateJumpMode();
@@ -606,6 +777,9 @@
     }).catch(() => {});
     storage.get('outlineWidth').then(outlineWidth => {
       if (preferredWidth === undefined) receiveWidth(outlineWidth);
+    }).catch(() => {});
+    storage.get('outlineTransparency').then(value => {
+      if (transparency === undefined) receiveTransparency(value);
     }).catch(() => {});
     storage.get('outlineJumpMode').then(outlineJumpMode => {
       if (jumpMode === undefined) {
@@ -773,8 +947,14 @@
   function widthLimit() {
     return Math.min(maxWidth, Math.floor(panel.getBoundingClientRect().right - pane.left - 16));
   }
+  function updateSearchHint() {
+    const short = viewingExcerpts && panel.offsetWidth < (i18n.locale === 'en' ? 315 : 225);
+    const hint = short ? t('searchShort') : input.getAttribute('aria-label');
+    if (input.placeholder !== hint) input.placeholder = hint;
+  }
   function syncGrip() {
     if (panel.hidden || !pane || !panel.offsetWidth) return;
+    updateSearchHint();
     const max = widthLimit();
     grip.setAttribute('aria-valuemin',Math.min(minWidth,max));
     grip.setAttribute('aria-valuemax',max);
@@ -980,6 +1160,7 @@
     smooth.textContent = t('jumpSmooth');
     updateJumpMode();
     previewLabel.textContent = t('excerptPreview');
+    transparencyLabel.textContent = t('panelTransparency');
     for (const option of limitSelect.options) {
       option.textContent = option.value === '0' ? t('fullExcerpt') : t('previewChars',option.value);
     }
@@ -990,10 +1171,18 @@
     cacheConfirm.textContent = t('cacheConfirm');
     showCacheState();
     updateTitle();
-    input.placeholder = t(viewingExcerpts ? 'searchExcerpts' : 'searchPrompts');
-    input.setAttribute('aria-label', input.placeholder);
+    input.setAttribute('aria-label',t(viewingExcerpts ? 'searchExcerpts' : 'searchPrompts'));
+    updateSearchHint();
     describe(grip, 'resizeOutline');
     describe(clear, 'clearSearch');
+    describe(order,'excerptOrder');
+    for (const option of order.options) option.textContent = t(option.value);
+    describe(resetFilters,'resetFilters');
+    resetCaption.textContent = resetFilters.title;
+    colorGroup.setAttribute('aria-label',t('excerptColors'));
+    lineGroup.setAttribute('aria-label',t('excerptStyle'));
+    for (const toggle of palette.querySelectorAll('button')) describe(toggle,toggle.dataset.filter);
+    updateFilters();
     empty.textContent = t(viewingExcerpts ? 'noExcerpts' : 'noPrompts');
     describe(saved,'excerpts');
     describe(libraryButton,'openLibrary');
@@ -1029,6 +1218,9 @@
     editing = null;
     interrupt();
     viewingExcerpts = excerpts;
+    panel.classList.toggle('show-excerpts',excerpts);
+    filterToggle.hidden = !excerpts;
+    showFilters(false);
     input.value = '';
     panel.style.height = '';
     open.setAttribute('aria-expanded',String(!panel.hidden && !excerpts));
@@ -1048,7 +1240,10 @@
     entries = rows;
     saved.hidden = views.hidden = !rows.length;
     setCounter(badge,rows.length);
-    if (!rows.length) changeView(false);
+    if (!rows.length) {
+      clearFilters();
+      changeView(false);
+    }
     if (viewingExcerpts && !panel.hidden) filter();
     if (error) {
       note.textContent = t(error);
@@ -1262,16 +1457,14 @@
     if (to < text.length) node.append('…');
   }
 
-  function filterExcerpts(query) {
-    hideFullQuote();
-    list.hidden = true;
-    const focus = root.activeElement?.closest('.ink-tools') && root.activeElement.dataset;
-    const scrollTop = excerptsList.scrollTop;
-    excerptsList.replaceChildren();
-    const groups = new Map();
-    let matches = 0;
-    firstExcerpt = null;
+  function matchingExcerpts(query) {
+    const matches = [];
     for (const entry of entries) {
+      if (colors.size || lines.size) {
+        if (entry.kind) continue; // 整块摘记没有笔型，不能误认为旧版的绿色高亮。
+        const style = ink.styleOf(entry);
+        if ((colors.size && !colors.has(style.color)) || (lines.size && !lines.has(style.line))) continue;
+      }
       const item = chapterOf(entry);
       const title = item?.text || t('unloadedTurn');
       const hit = entry.text.toLowerCase().indexOf(query);
@@ -1280,18 +1473,55 @@
       const source = entry.thought ? t('thoughtLabel') : '';
       if (hit < 0 && noteHit < 0 && !title.toLowerCase().includes(query) && !source.toLowerCase().includes(query)) continue;
       const key = item || entry.chapter?.id || entry.id || entry.hint || entry.uid;
-      if (!groups.has(key)) {
-        const chapter = element('section',excerptsList,'chapter');
+      matches.push({entry,item,title,hit,annotation,noteHit,source,key});
+    }
+    // 按时间查看时只合并相邻的同章摘记，避免较早的笔记被带到列表前面。
+    if (order.value === 'newestNotes' || order.value === 'oldestNotes') {
+      const direction = order.value === 'oldestNotes' ? 1 : -1;
+      const valid = n => Number.isSafeInteger(n) && n > 0 && n <= 8640000000000000;
+      const time = ({entry,annotation}) => {
+        if (annotation && valid(entry.noteCreatedAt)) return entry.noteCreatedAt;
+        return valid(entry.createdAt) ? entry.createdAt : 0;
+      };
+      return matches.sort((a,b) => {
+        const x = time(a), y = time(b);
+        return x && y ? direction * (x-y) : y-x;
+      });
+    }
+    const groups = [...Map.groupBy(matches,row => row.key).values()];
+    if (order.value === 'chapterOrder') {
+      // 章节按目录编号，章内按原文位置。同一行的多个选区按起点排列。
+      const top = ({entry,item}) => entry.top - (entry.chapter?.top ?? item?.top ?? 0);
+      const start = ({entry}) => entry.kind ? 0 : entry.offset - entry.text.replace(/\s/g,'').length;
+      const index = ([row]) => row.item?.index ?? items.length;
+      groups.sort((a,b) => index(a)-index(b) || a[0].entry.top-b[0].entry.top);
+      for (const group of groups) group.sort((a,b) => top(a)-top(b) || start(a)-start(b));
+    }
+    return groups.flat();
+  }
+
+  let excerptQuery = '';
+  function filterExcerpts(query) {
+    hideFullQuote();
+    list.hidden = true;
+    const focus = root.activeElement?.closest('.ink-tools') && root.activeElement.dataset;
+    const scrollTop = query === excerptQuery ? excerptsList.scrollTop : 0;
+    excerptQuery = query;
+    excerptsList.replaceChildren();
+    const matches = matchingExcerpts(query);
+    firstExcerpt = matches[0]?.entry;
+    let chapter, previousKey;
+    for (const {entry,item,title,hit,annotation,noteHit,source,key} of matches) {
+      if (!chapter || previousKey !== key) {
+        previousKey = key;
+        chapter = element('section',excerptsList,'chapter');
         const heading = button(chapter,'chapter-title',() => jump(item.index));
         heading.disabled = !item;
         heading.title = title;
         if (item) element('span',heading,'number',String(item.index + 1).padStart(2,'0'));
         element('span',heading,'label',title).dir = 'auto';
-        groups.set(key,chapter);
       }
-      matches++;
-      firstExcerpt ||= entry;
-      const row = element('div',groups.get(key),'excerpt');
+      const row = element('div',chapter,'excerpt');
       let edit;
       if (!entry.kind) {
         edit = button(row,'ink-edit',() => {
@@ -1362,17 +1592,20 @@
       excerptsList.querySelector('[data-'+key+'="'+focus[key]+'"]')?.focus({preventScroll:true});
     }
     excerptsList.scrollTop = scrollTop;
-    count.textContent = query ? matches + '/' + entries.length : entries.length;
-    empty.hidden = !!matches;
-    excerptsList.hidden = !matches;
+    count.textContent = query || colors.size || lines.size ? matches.length + '/' + entries.length : entries.length;
+    empty.hidden = !!matches.length;
+    excerptsList.hidden = !matches.length;
   }
 
   function filter() {
     const query = input.value.trim().toLowerCase();
     clear.hidden = !input.value;
     // 筛选时固定面板高度，避免搜索框随结果数上下移动。
-    if (query && !panel.style.height) panel.style.height = panel.offsetHeight + 'px';
-    if (!query) panel.style.height = '';
+    const filtering = query || viewingExcerpts && (colors.size || lines.size);
+    if (filtering && !panel.style.height && (!viewingExcerpts || excerptsList.childElementCount)) {
+      panel.style.height = panel.offsetHeight + 'px';
+    }
+    if (!filtering) panel.style.height = '';
     if (viewingExcerpts) return filterExcerpts(query);
     excerptsList.hidden = true;
     let matches = 0;
@@ -1399,7 +1632,7 @@
   function expand(show, focus = true, excerpts = false) {
     clearTimeout(closeTimer);
     if (!show) {
-      hideFullQuote();
+      showFilters(false);
       closeEditor();
       endResize();
       closeSettings();
@@ -1876,6 +2109,9 @@
         const trigger = excerptsList.querySelector('.ink-edit[aria-expanded=true]');
         closeEditor();
         trigger?.focus({preventScroll:true});
+      } else if (!filters.hidden) {
+        showFilters(false);
+        filterToggle.focus({preventScroll:true});
       } else expand(false);
     } else if (e.key === 'Enter' && target === input) {
       e.preventDefault();

@@ -345,8 +345,9 @@
       const previous = old || [];
       const rows = transform(previous);
       // 文字与内容块共用这条写入路径。只为新建的记录补充来源，改笔型时保留原时间。
-      if (key && rows.length > previous.length) {
-        Object.assign(rows[0],sourceInfo(),{createdAt:Date.now()});
+      if (rows.length > previous.length) {
+        if (key) Object.assign(rows[0],sourceInfo());
+        rows[0].createdAt = Date.now();
       }
       if (key) await storage.set({[key]:rows});
       if (session === current && JSON.stringify(current.rows) !== JSON.stringify(rows)) receive(rows);
