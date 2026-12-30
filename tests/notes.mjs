@@ -7,6 +7,8 @@ import {outlineControls} from './outline.mjs';
 const editor = '[data-refined-chatgpt-note]';
 const write = '[data-refined-chatgpt-write-note]';
 const palette = '[data-refined-chatgpt-palette]';
+const guard = '[data-refined-chatgpt-save-guard]';
+const protectedPage = '!window.dispatchEvent(new Event("beforeunload",{cancelable:true}))';
 export async function checkNotes({send,run,settle,test,point,wait,sites,action,mark,keys,chatgptOnly}) {
   const ui = selector => outlineControls(send,settle,selector);
   const insert = async text => { await send('Input.insertText',{text}); await settle(); };
@@ -439,6 +441,69 @@ export async function checkNotes({send,run,settle,test,point,wait,sites,action,m
     assert.match(await bubble.read('$("[role=alert]").textContent'),/变更/);
     assert.equal(await run('JSON.stringify(lab.state()).includes("留在原对话")'),false);
   });
+  await test('chatgpt','编辑中扩展重载，保留草稿、复制备份和再次编辑的离开保护',async()=>{
+    assert.equal(await run(protectedPage),false);
+    await selectNote();
+    const bubble = await ui(editor);
+    await insert('更新前的文字');
+    assert.equal(await run(protectedPage),true);
+    await run('delete chrome.runtime.id; window.dispatchEvent(new Event("focus"))');
+    await settle();
+    assert.ok(await bubble.read('$(".save").disabled && $("small").textContent.includes("已断开")'));
+    assert.equal(await bubble.read('$("textarea").value'),'更新前的文字');
+    const warning = await ui(guard);
+    assert.ok(await warning.read('$(".refresh").hidden && !$(".copy").hidden'));
+    await warning.click('.copy');
+    assert.match(await run('lab.copies.at(-1).text'),/每天八点同时读数[\s\S]*更新前的文字/);
+    assert.equal(await run(protectedPage),false);
+    await bubble.click('textarea');
+    await insert('继续编辑');
+    assert.equal(await run(protectedPage),true);
+    assert.equal(await run('JSON.stringify(lab.state()).includes("更新前的文字")'),false);
+    await bubble.click('.cancel');
+    await bubble.click('.cancel');
+    assert.equal(await run(protectedPage),false);
+    assert.ok(await warning.read('!$(".refresh").hidden && $(".copy").hidden'));
+  });
+  await test('chatgpt','写入时扩展失效，清除选区后仍能备份，原摘记库不变',async()=>{
+    await run(`const oldSet=lab.local.set;
+      lab.local.set=data=>Object.keys(data).some(k=>k.startsWith('excerpts:'))
+        ? Promise.reject(Error('Extension context invalidated.')) : oldSet(data);
+      text()`);
+    await wait(200);
+    await point(action);
+    await run('clear()');
+    await settle();
+    assert.deepEqual(await run('saved()'),[]);
+    assert.equal(await run(protectedPage),true);
+    const warning = await ui(guard);
+    assert.ok(await warning.read('$("strong").textContent.includes("已断开")'));
+    await warning.click('.copy');
+    assert.match(await run('lab.copies.at(-1).text'),/每天八点同时读数/);
+    assert.equal(await run(protectedPage),false);
+    assert.deepEqual(await run('saved()'),[]);
+  });
+  await test('chatgpt','保存回调未返回时断开，解锁输入框且不重放旧写入',async()=>{
+    await selectNote();
+    const bubble = await ui(editor);
+    await insert('等待回调的草稿');
+    await run(`const oldSet=lab.local.set;let resolveSave;
+      lab.local.set=data=>Object.keys(data).some(k=>k.startsWith('excerpts:'))
+        ? new Promise(resolve=>{resolveSave=resolve}) : oldSet(data)`);
+    await bubble.click('.save');
+    assert.equal(await bubble.read('$("textarea").readOnly'),true);
+    await run('delete chrome.runtime.id; window.dispatchEvent(new Event("focus"))');
+    await settle();
+    assert.ok(await bubble.read('!$("textarea").readOnly && $(".save").disabled && !$(".cancel").disabled'));
+    await run('resolveSave()');
+    await settle();
+    assert.equal(await bubble.read('$("textarea").value'),'等待回调的草稿');
+    assert.deepEqual(await run('saved()'),[]);
+    assert.equal(await run(protectedPage),true);
+    await (await ui(guard)).click('.copy');
+    assert.match(await run('lab.copies.at(-1).text'),/等待回调的草稿/);
+    assert.equal(await run(protectedPage),false);
+  });
   await test('kimi','临时对话与中文输入法，组合输入不能提交或落盘',async()=>{
     await run('lab.visit("temp")');
     await settle();
@@ -453,11 +518,14 @@ export async function checkNotes({send,run,settle,test,point,wait,sites,action,m
     await insert('想法');
     await bubble.click('.save');
     assert.equal(await run(mark+'?.size'),1);
+    assert.equal(await run(protectedPage),true);
+    assert.ok(await (await ui(guard)).read('!$(".copy").hidden && $(".refresh").hidden'));
     const list = await ui();
     await list.click('.excerpts');
     assert.match(await list.read('$(".note-preview span").textContent'),/想法/);
     await run('lab.visit("a")');
     await settle();
+    assert.equal(await run(protectedPage),false);
     assert.ok(await (await ui()).read('$(".excerpts").hidden'));
     assert.deepEqual(await run('lab.state()'),before);
   });

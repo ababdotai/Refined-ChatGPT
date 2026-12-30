@@ -5,7 +5,8 @@
   const {t,excerptFailure} = globalThis.RefinedChatGPTI18n;
   const ink = globalThis.RefinedChatGPTExcerptStyle;
   const notes = globalThis.RefinedChatGPTNotes;
-  const {storage,expired} = globalThis.RefinedChatGPTContext;
+  const {storage,expired,incognito} = globalThis.RefinedChatGPTContext;
+  const guard = globalThis.RefinedChatGPTSaveGuard;
   const {prompt,assistant,thought,thoughtText,excluded,viewport} = globalThis.RefinedChatGPTMessages;
   const controlsOrHidden = excluded + ',input,textarea,button,[role="button"],[role="toolbar"],nav,dialog,[hidden],[inert],' +
     '[aria-hidden="true"],.sr-only,.hidden,script,style,[data-refined-chatgpt-copy],[data-selection-popup]';
@@ -254,6 +255,13 @@
     let session, action, caption, arrow, menuUid, palette, paletteBar, timer, feedbackTimer, hideTimer, selecting = false;
     let tracked, menuFrame, failure, pendingPath, menuShell;
     let noteAction, noteCaption, tray, removeDraft;
+    const backup = Symbol();
+    const failedText = new Set();
+    let previousText = [];
+    function backupText(current) {
+      const local = current.key ? [] : current.rows;
+      guard.hold(backup,previousText.concat(local,Array.from(failedText,text=>({text}))));
+    }
     const marker='[data-refined-chatgpt-excerpt],[data-refined-chatgpt-write-note],[data-refined-chatgpt-selection]';
     const ours = el => el===action || el===noteAction || el===tray;
     // 旧浮层已经被移除时，变量 tray 可能已指向新的浮层。忽略这次拆卸，避免反复试插。
@@ -314,6 +322,14 @@
       const resume = pendingPath === sites.session();
       const initial=!!sites.adapter && !session && sites.session()===initialPath;
       dismiss();
+      // 同一地址恢复会话标识时，仍可备份之前的临时文字，但不猜测其所属话题。
+      if (session && session.path !== sites.session()) {
+        guard.hold(backup,[]);
+        failedText.clear();
+        previousText = [];
+      } else if (session && !session.key) {
+        previousText = previousText.concat(session.rows.map(({text,note})=>({text,note})));
+      }
       const current = session = {path:sites.session(),key,rows:[],revision:0};
       syncHighlights();
       changed([]);
@@ -331,13 +347,25 @@
     const unwatch = storage?.watch(onChanged);
 
     // 选完线型紧接着点颜色时，第二次修改要基于第一次写入的结果。
-    function write(transform) {
+    function write(transform,passage) {
       const current = session;
-      const task = (current.pending || Promise.resolve()).then(() => apply(current,transform));
+      const task = guard.writing(async () => {
+        await current.pending;
+        try { return await apply(current,transform); }
+        catch (error) {
+          // 失效的页面不能重试存储。即使选区消失，仍可手动带走本次选择的文字。
+          if (passage && expired(error) && current === session) {
+            failedText.add(passage.text);
+            backupText(current);
+          }
+          throw error;
+        }
+      });
       current.pending = task.catch(() => {});
       return task;
     }
     async function apply(current,transform) {
+      if (expired()) throw Error('Extension context invalidated.');
       const {key} = current;
       const old = key ? await storage.get(key) : current.rows;
       if (session !== current || current.path !== sites.session()) return false;
@@ -351,6 +379,7 @@
       }
       if (key) await storage.set({[key]:rows});
       if (session === current && JSON.stringify(current.rows) !== JSON.stringify(rows)) receive(rows);
+      if (!key && session === current) backupText(current);
       return true;
     }
     function remove(uid,expected = '') {
@@ -516,12 +545,12 @@
       if (failure && editing && saved?.uid !== menuUid) return updateAction(selected);
       const target = action;
       try {
-        await write(rows => {
+        const written = await write(rows => {
           const old = rows.find(other => saved ? other.uid === saved.uid : samePassage(row,other));
           if (old) return rows.map(entry => entry === old ? {...old,...patch,chapter:row.chapter || old.chapter} : entry);
           return [{uid:crypto.randomUUID(),...row,...style},...rows];
-        });
-        if (target !== action) return;
+        },saved ? null : row);
+        if (!written || target !== action) return;
         if (editing && failure) feedback('styleSaved');
         else if (editing) updateAction();
         else feedback(session.key ? 'savedExcerpt' : 'tabExcerpt');
@@ -562,7 +591,9 @@
         });
         if (!written) throw new notes.Changed();
         if (!saved) current.ink = style;
-      },{temporary:!current.key,anchor:range || anchor,panel,preview:saved ? null : preview,
+      },{notice:current.key ? null : incognito || sites.isPrivate() ? 'notePrivate' :
+          storage ? 'noteUnconfirmed' : 'noteNoStorage',
+        anchor:range || anchor,panel,preview:saved ? null : preview,
         bounds:range && (()=>root.isConnected && viewport(scrollParent(root),root))});
     }
     function hidePalette() {
@@ -1080,6 +1111,7 @@
       flashTimer = setTimeout(clearFlash,700);
     }
     signal.addEventListener('abort',() => {
+      guard.hold(backup,[]);
       session = null;
       removeDraft?.();
       unwatch?.();

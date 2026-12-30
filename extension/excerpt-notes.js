@@ -3,6 +3,8 @@
   'use strict';
   const i18n = globalThis.RefinedChatGPTI18n;
   const {t} = i18n;
+  const {expired,disconnected} = globalThis.RefinedChatGPTContext;
+  const guard = globalThis.RefinedChatGPTSaveGuard;
   const text = row => typeof row?.note === 'string' ? row.note : '';
   // 侧脸的后脑留白由斜放的笔补齐，窄按钮中也能分辨两条轮廓。
   const pen = 'M7.5 21.4v-3.6H6a2 2 0 0 1-2-2v-2.1l-2-.9L4.3 9a7.3 7.3 0 0 1 14.2-1.9M11.5 21.1l.9-3.8 6-6a2.05 2.05 0 1 1 2.9 2.9l-6 6Z';
@@ -52,7 +54,7 @@
       margin:7px 0 6px;padding:3px 0;font:inherit;font-size:15px;color:inherit;background:none;
       border:none;outline:0;scrollbar-width:thin}
     textarea::placeholder,small{color:var(--muted)}
-    small{display:block;font-size:12px;margin-bottom:6px}
+    small:not([hidden]){display:block;font-size:12px;margin-bottom:6px}
     [role=alert]:not(:empty){margin-bottom:8px;color:var(--danger);font-size:13px}
     footer{display:flex;gap:5px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
     button{border:0;background:transparent;border-radius:18px;font:inherit;font-weight:540;
@@ -154,7 +156,7 @@
     return !active;
   }
 
-  function open(row,commit,{anchor,bounds,temporary=false,preview,panel}) {
+  function open(row,commit,{anchor,bounds,notice,preview,panel}) {
     if (!ready()) return;
     const original = text(row);
     const host = document.createElement('div');
@@ -186,7 +188,7 @@
     input.placeholder = t('noteHint');
     input.setAttribute('aria-label',t('myNote'));
     const shortcut = /Mac/.test(navigator.platform) ? '⌘ Enter' : 'Ctrl + Enter';
-    if (temporary) add(dialog,'small',t('noteTab'));
+    const hint = add(dialog,'small');
     const message = add(dialog,'div');
     message.setAttribute('role','alert');
     const actions = add(dialog,'footer');
@@ -194,8 +196,7 @@
     const remove = original && add(actions,'button',t('noteDelete'),'delete');
     const cancel = add(actions,'button',t('noteCancel'),'cancel');
     const save = add(actions,'button',t('noteSave'),'save');
-    save.title = t('noteSave')+' · '+shortcut+' · '+t(temporary ? 'noteTab' : 'noteLocal');
-    let busy = false, confirming;
+    let busy = false, confirming, failed = false;
     if (edit) {
       const draw = () => {
         edit.replaceChildren();
@@ -221,19 +222,26 @@
     }
     function refresh(mode) {
       confirming = mode;
+      const offline = expired();
+      hint.hidden = !offline && !notice;
+      hint.textContent = offline ? t('lostConnection') : notice ? t(notice) : '';
+      save.title = offline ? hint.textContent : t('noteSave')+' · '+shortcut+' · '+t(notice || 'noteLocal');
       const value = input.value.trim();
       input.readOnly = busy;
-      save.disabled = busy || !value || value === original;
+      save.disabled = offline || busy || !value || value === original;
       cancel.disabled = busy;
       cancel.textContent = t(mode === 'discard' ? 'noteDiscard' : 'noteCancel');
       if (remove) {
-        remove.disabled = busy;
+        remove.disabled = offline || busy;
         remove.textContent = t(mode === 'delete' ? 'noteConfirm' : 'noteDelete');
       }
       message.textContent = mode === 'delete' ? t('noteKeepQuote') : '';
+      guard.edit(input.value !== original ? {text:row.text,note:input.value,failed} : null);
     }
+    const onDisconnect = () => refresh();
+    disconnected.addEventListener('abort',onDisconnect,{once:true});
     async function submit(value) {
-      if (busy || (value && save.disabled)) return;
+      if (expired() || busy || (value && save.disabled)) return;
       busy = true;
       refresh();
       try {
@@ -241,6 +249,7 @@
         close();
       } catch (error) {
         busy = false;
+        failed = true;
         refresh();
         message.textContent = error instanceof Changed ? t('noteChanged') : i18n.excerptFailure(error,'noteError').message;
         input.focus();
@@ -300,6 +309,8 @@
     function close() {
       if (active?.close !== close) return;
       active = null;
+      disconnected.removeEventListener('abort',onDisconnect);
+      guard.edit(null);
       document.removeEventListener('pointerdown',outside,true);
       cleanup();
       preview?.(null);

@@ -90,6 +90,9 @@ browser.stdio[4].setEncoding('utf8').on('data', chunk => {
     if (msg.id) {
       waiting.get(msg.id)?.(msg);
       waiting.delete(msg.id);
+    } else if (msg.method === 'Page.javascriptDialogOpening' && msg.params.type === 'beforeunload') {
+      // 独立测试页中有意留下的草稿不能阻止下一条用例导航。保护条件由 notes.mjs 单独断言。
+      send('Page.handleJavaScriptDialog',{accept:true},msg.sessionId).catch(error=>unexpected.push(error.message));
     } else if (unpacked && msg.method === 'Fetch.requestPaused') {
       fulfill((method,params)=>send(method,params,msg.sessionId),msg.params).catch(error=>unexpected.push(error.message));
     } else if (unpacked && msg.method === 'Target.attachedToTarget' && msg.params.waitingForDebugger) {

@@ -23,7 +23,7 @@
   "content_scripts": [
     {
       "matches": ["https://chatgpt.com/*", "https://chat.openai.com/*", "https://www.kimi.com/*", "https://chat.deepseek.com/*", "https://gemini.google.com/*"],
-      "js": ["platforms.js", "context.js", "i18n.js", "library-entry.js", "raster.js", "convert.js", "mermaid.js", "message-roots.js", "native-actions.js", "answer-outline.js", "content.js", "outline-cache.js", "excerpt-style.js", "excerpt-notes.js", "block-excerpts.js", "figure-excerpts.js", "excerpts.js", "outline.js"],
+      "js": ["platforms.js", "context.js", "i18n.js", "library-entry.js", "raster.js", "convert.js", "mermaid.js", "message-roots.js", "native-actions.js", "answer-outline.js", "content.js", "outline-cache.js", "excerpt-style.js", "save-guard.js", "excerpt-notes.js", "block-excerpts.js", "figure-excerpts.js", "excerpts.js", "outline.js"],
       "css": ["excerpts.css"],
       "run_at": "document_idle",
       "all_frames": false
@@ -36,7 +36,7 @@
     },
     {
       "matches": ["https://claude.ai/*"],
-      "js": ["platforms.js", "context.js", "i18n.js", "library-entry.js", "raster.js", "convert.js", "mermaid.js", "message-roots.js", "native-actions.js", "answer-outline.js", "content.js", "outline-cache.js", "excerpt-style.js", "excerpt-notes.js", "block-excerpts.js", "figure-excerpts.js", "excerpts.js", "outline.js"],
+      "js": ["platforms.js", "context.js", "i18n.js", "library-entry.js", "raster.js", "convert.js", "mermaid.js", "message-roots.js", "native-actions.js", "answer-outline.js", "content.js", "outline-cache.js", "excerpt-style.js", "save-guard.js", "excerpt-notes.js", "block-excerpts.js", "figure-excerpts.js", "excerpts.js", "outline.js"],
       "css": ["excerpts.css"],
       "run_at": "document_start",
       "all_frames": false

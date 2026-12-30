@@ -3,7 +3,24 @@
   'use strict';
   const api = globalThis.chrome;
   const id = api?.runtime?.id;
-  const expired = error => (!!id && api.runtime?.id !== id) || /Extension context invalidated/i.test(error?.message);
+  // 更新扩展后，旧脚本不会重新获得连接。运行时标识消失、同步抛错和异步拒绝
+  // 都通知同一页的主聊、侧聊和笔记编辑器。普通配额/读写错误仍允许重试。
+  const disconnect = new AbortController();
+  function expired(error) {
+    if (!disconnect.signal.aborted) {
+      let lost = /Extension context invalidated/i.test(error?.message);
+      try { lost ||= !!id && api.runtime?.id !== id; }
+      catch { lost = true; }
+      if (lost) disconnect.abort();
+    }
+    return disconnect.signal.aborted;
+  }
+  if (id) {
+    const check = () => expired();
+    const options = {capture:true,signal:disconnect.signal};
+    for (const type of ['focus','pageshow','pointerdown']) window.addEventListener(type,check,options);
+    document.addEventListener('visibilitychange',check,options);
+  }
   function storageFailure(error) {
     if (expired(error)) return 'excerptDisconnected';
     if (error?.name === 'QuotaExceededError' || /QUOTA_BYTES|quota (?:has been )?exceeded|exceeded.*quota/i.test(error?.message)) {
@@ -64,13 +81,34 @@
   const prefix = site.adapter ? site.key + ':' : '';
   const preferences = ['feishuMode','outlineWidth','outlineTransparency','outlineJumpMode','excerptPreviewLimit'];
   const stored = key => preferences.includes(key) ? prefix + key : key;
+  const invalidated = () => Error('Extension context invalidated.');
+  async function access(call) {
+    if (expired()) throw invalidated();
+    // 扩展在写入期间更新时，旧回调可能永远不会到达。只在等待期间复查连接。
+    const {signal} = disconnect;
+    let cancel;
+    const timer = id && setInterval(() => expired(),1000);
+    try {
+      return await new Promise((resolve,reject) => {
+        cancel = () => reject(invalidated());
+        signal.addEventListener('abort',cancel,{once:true});
+        Promise.resolve(call()).then(resolve,reject);
+      });
+    } catch (error) {
+      expired(error);
+      throw error;
+    } finally {
+      clearInterval(timer);
+      signal.removeEventListener('abort',cancel);
+    }
+  }
   const storage = area?.local && Object.freeze({
     async get(key) {
       const name = stored(key);
-      return (await area.local.get(name))[name];
+      return (await access(() => area.local.get(name)))[name];
     },
     async set(data) {
-      await area.local.set(Object.fromEntries(Object.entries(data).map(([key,value]) => [stored(key),value])));
+      await access(() => area.local.set(Object.fromEntries(Object.entries(data).map(([key,value]) => [stored(key),value]))));
     },
     watch(listener) {
       const receive = prefix ? (changes,area) => {
@@ -96,7 +134,7 @@
       });
       observer.observe(document,{childList:true,subtree:true});
     },
-    storage, expired, storageFailure,
+    storage, expired, storageFailure, disconnected:disconnect.signal,
     incognito: !!api?.extension?.inIncognitoContext,
     language: () => optional(() => api?.i18n?.getUILanguage?.())
   });

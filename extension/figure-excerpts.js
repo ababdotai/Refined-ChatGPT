@@ -301,7 +301,7 @@
           bindTable(item,row.uid);
           if (['table','code'].includes(row.kind) && isStreaming(item.root)) row.streamIndex = item.index;
           if (preview !== undefined) row.preview = preview;
-          await write(rows => rows.some(selected) ? rows : [row,...rows]);
+          await write(rows => rows.some(selected) ? rows : [row,...rows],row);
         }
         showTip(button,t(saved ? 'removedExcerpt' : session.key ? 'savedExcerpt' : 'tabExcerpt'));
       } catch (error) {

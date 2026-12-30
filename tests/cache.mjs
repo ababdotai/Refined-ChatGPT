@@ -81,7 +81,7 @@ export async function checkCache(send, evaluate) {
     `);
     const css = readFileSync(new URL('../extension/excerpts.css',import.meta.url),'utf8');
     await run('document.head.appendChild(document.createElement("style")).textContent='+JSON.stringify(css));
-    for (const file of ['search-input.js','platforms.js','context.js','i18n.js','raster.js','convert.js','message-roots.js','outline-cache.js','excerpt-style.js','excerpt-notes.js','block-excerpts.js','figure-excerpts.js','excerpts.js','outline.js']) {
+    for (const file of ['search-input.js','platforms.js','context.js','i18n.js','raster.js','convert.js','message-roots.js','outline-cache.js','excerpt-style.js','save-guard.js','excerpt-notes.js','block-excerpts.js','figure-excerpts.js','excerpts.js','outline.js']) {
       const code = readFileSync(new URL('../extension/'+file,import.meta.url),'utf8');
       await run('((location)=>{'+code+'\n})(route)');
     }
@@ -575,7 +575,7 @@ export async function checkCache(send, evaluate) {
   await wait(220);
   assert.equal(await run('menu.firstChild.textContent'),'摘记');
   await press(save);
-  assert.equal(await run('menu.firstChild.textContent'),'已摘记到本页');
+  assert.equal(await run('menu.firstChild.textContent'),'仅本页，未入库');
   assert.doesNotMatch(await run('JSON.stringify(state())'),/Temporary excerpt/);
   await run('getSelection().removeAllRanges();menu.remove();temp.textContent="Replacement"');
   await settle();
